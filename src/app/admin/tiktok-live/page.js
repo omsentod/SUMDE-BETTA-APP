@@ -63,12 +63,13 @@ function formatRupiah(amount) {
   }).format(Number(amount) || 0);
 }
 
-// Memformat angka string mentah menjadi format ribuan dengan titik (misal 100000 -> 100.000, mulai 1.000)
+// Memformat angka string mentah menjadi format ribuan dengan titik (misal 100000 -> 100.000, 0 -> 0)
 function formatThousands(val) {
   if (val === null || val === undefined || val === '') return '';
   const clean = String(val).replace(/\D/g, '');
   if (!clean) return '';
-  return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const normalized = clean.length > 1 && clean.startsWith('0') ? String(Number(clean)) : clean;
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 // Mengambil nilai angka integer murni dari string berformat ribuan
@@ -738,21 +739,25 @@ export default function AdminTikTokLivePage() {
     setEditingItemId(item.id);
     setEditItemDraft({
       name: item.name || '',
-      price: formatThousands(item.price || ''),
+      price: item.price !== null && item.price !== undefined ? formatThousands(item.price) : '',
       quantity: String(item.quantity || 1),
       note: item.note || '',
     });
   };
 
   const handleSaveItemEdit = async (itemId) => {
-    const numericPrice = parseThousands(editItemDraft.price);
-    const numericQty = Math.max(1, parseInt(editItemDraft.quantity, 10) || 1);
     if (!editItemDraft.name.trim()) {
       toast.warning('Nama item wajib diisi');
       return;
     }
-    if (!Number.isFinite(numericPrice) || numericPrice < 1000) {
-      toast.warning('Harga minimal Rp 1.000');
+    if (editItemDraft.price === '' || editItemDraft.price === null || editItemDraft.price === undefined) {
+      toast.warning('Harga item wajib diisi');
+      return;
+    }
+    const numericPrice = parseThousands(editItemDraft.price);
+    const numericQty = Math.max(1, parseInt(editItemDraft.quantity, 10) || 1);
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      toast.warning('Harga tidak boleh negatif');
       return;
     }
 

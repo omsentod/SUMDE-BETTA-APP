@@ -41,6 +41,20 @@ export async function POST(request) {
       );
     }
 
+    // Jika total pesanan 0 (misal giveaway / 100% gratis), langsung tandai PAID tanpa panggil gateway DOKU
+    if (order.total <= 0) {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: 'PAID' },
+      });
+      return NextResponse.json({
+        success: true,
+        paymentUrl: callbackUrl,
+        amount: 0,
+        orderId: order.id,
+      });
+    }
+
     // Restrict DOKU hosted page to the specific channel the customer picked
     // when creating the order. Skip filter if:
     //  - paymentMethod missing (legacy orders pre-picker)

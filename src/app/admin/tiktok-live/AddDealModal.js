@@ -14,12 +14,13 @@ function formatRupiah(amount) {
   }).format(Number(amount) || 0);
 }
 
-// Memformat angka string mentah menjadi format ribuan dengan titik (misal 100000 -> 100.000, mulai 1.000)
+// Memformat angka string mentah menjadi format ribuan dengan titik (misal 100000 -> 100.000, 0 -> 0)
 function formatThousands(val) {
   if (val === null || val === undefined || val === '') return '';
   const clean = String(val).replace(/\D/g, '');
   if (!clean) return '';
-  return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const normalized = clean.length > 1 && clean.startsWith('0') ? String(Number(clean)) : clean;
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 // Mengambil nilai angka integer murni dari string berformat ribuan
@@ -169,9 +170,13 @@ export default function AddDealModal({
       toast.warning('Nama ikan atau item wajib diisi');
       return;
     }
+    if (itemPrice === '' || itemPrice === null || itemPrice === undefined) {
+      toast.warning('Harga deal wajib diisi');
+      return;
+    }
     const numericPrice = parseThousands(itemPrice);
-    if (!Number.isFinite(numericPrice) || numericPrice < 1000) {
-      toast.warning('Harga minimal Rp 1.000');
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      toast.warning('Harga tidak boleh negatif');
       return;
     }
     const numericQty = Math.max(1, parseInt(itemQty, 10) || 1);
@@ -369,7 +374,7 @@ export default function AddDealModal({
                 inputMode="numeric"
                 autoComplete="off"
                 className={styles.input}
-                placeholder="Contoh: 150.000"
+                placeholder="Contoh: 150.000 (bisa 0 untuk bonus/giveaway)"
                 value={itemPrice}
                 onChange={(e) => setItemPrice(formatThousands(e.target.value))}
                 required
