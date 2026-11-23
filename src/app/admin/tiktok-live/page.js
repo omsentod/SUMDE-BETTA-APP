@@ -8,6 +8,7 @@ import { useToast } from '@/context/ToastContext';
 import { canUser, getFirstAccessibleAdminRoute } from '@/lib/permission-utils';
 import AccountsModal from './AccountsModal';
 import AddDealModal from './AddDealModal';
+import EditBasketModal from './EditBasketModal';
 import LiveSelect from './LiveSelect';
 import {
   formatWhatsAppDisplay,
@@ -253,6 +254,7 @@ export default function AdminTikTokLivePage() {
 
   // Modals
   const [dealModalState, setDealModalState] = useState({ open: false, initialUsername: '' });
+  const [editingBasket, setEditingBasket] = useState(null);
   const [showAccountsModal, setShowAccountsModal] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -854,8 +856,34 @@ export default function AdminTikTokLivePage() {
     return (
       <div className={styles.expandInner}>
         <div className={styles.expandTop}>
-          <div className={styles.expandSectionTitle}>
-            <span>Daftar Ikan Keep ({items.length} item • {totalQty} ekor)</span>
+          <div className={styles.expandTopLeft}>
+            <div className={styles.expandSectionTitle}>
+              <span>Daftar Ikan Keep ({items.length} item • {totalQty} ekor)</span>
+            </div>
+            {basket.status === 'OPEN' && (
+              <button
+                type="button"
+                className={styles.btnSmallGhost}
+                onClick={() => setEditingBasket(basket)}
+                title="Edit username TikTok & data pembeli"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                </svg>
+                <span>Edit Pembeli</span>
+              </button>
+            )}
           </div>
 
           <div className={styles.rowActions}>
@@ -1407,6 +1435,33 @@ export default function AdminTikTokLivePage() {
                           <div className={styles.buyerCell}>
                             <div className={styles.buyerHandleRow}>
                               <span className={styles.buyerHandle}>@{basket.tiktokUsername}</span>
+                              {basket.status === 'OPEN' && (
+                                <button
+                                  type="button"
+                                  className={styles.btnEditBuyer}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditingBasket(basket);
+                                  }}
+                                  title="Edit username & info pembeli"
+                                  aria-label="Edit info pembeli"
+                                >
+                                  <svg
+                                    width="11"
+                                    height="11"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2.2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                  </svg>
+                                </button>
+                              )}
                               {basket.order?.name ? (
                                 <span className={styles.buyerSub}>({basket.order.name})</span>
                               ) : null}
@@ -1759,7 +1814,21 @@ export default function AdminTikTokLivePage() {
           onAccountChange={handlePersistAccount}
           catalogProducts={catalogProducts}
           initialUsername={dealModalState.initialUsername}
+          existingBaskets={baskets}
           onClose={() => setDealModalState({ open: false, initialUsername: '' })}
+          onSaved={async () => {
+            await loadData(false);
+          }}
+        />
+      )}
+
+      {/* Edit Basket / Buyer Info Modal */}
+      {editingBasket && (
+        <EditBasketModal
+          basket={editingBasket}
+          accounts={accounts}
+          existingBaskets={baskets}
+          onClose={() => setEditingBasket(null)}
           onSaved={async () => {
             await loadData(false);
           }}

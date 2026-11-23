@@ -1424,6 +1424,13 @@
   flex-wrap: wrap;
 }
 
+.expandTopLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .expandSectionTitle {
   font-size: 0.84rem;
   font-weight: 700;
@@ -1639,6 +1646,207 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+}
+
+.btnEditBuyer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.btnEditBuyer:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-color);
+  color: var(--primary);
+}
+
+.inputWithPrefixWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.inputPrefix {
+  position: absolute;
+  left: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.86rem;
+  pointer-events: none;
+  user-select: none;
+}
+
+.inputWithPrefix {
+  padding-left: 28px !important;
+}
+
+.requiredStar {
+  color: #ef4444;
+}
+
+/* ── Username Autocomplete & Saved WhatsApp Addon ── */
+.autocompleteWrap {
+  position: relative;
+  width: 100%;
+}
+
+.autocompleteDropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 120;
+  background: var(--modal-bg, var(--bg-card));
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.autocompleteHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 3px;
+}
+
+.autocompleteLoadingText {
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--primary);
+  text-transform: none;
+}
+
+.autocompleteItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.autocompleteItem:hover,
+.autocompleteItemActive {
+  background: var(--bg-hover);
+}
+
+.autocompleteUserWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.autocompleteUsername {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.autocompleteCustomerName {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.autocompleteWaPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #059669;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:global([data-theme="dark"]) .autocompleteWaPill {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.autocompleteNoWaPill {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.btnUseSavedWa {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px dashed rgba(16, 185, 129, 0.42);
+  color: #059669;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  width: fit-content;
+  font-family: inherit;
+}
+
+.btnUseSavedWa:hover {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: #10b981;
+  border-style: solid;
+}
+
+:global([data-theme="dark"]) .btnUseSavedWa {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.savedWaConnectedBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #059669;
+  width: fit-content;
+}
+
+:global([data-theme="dark"]) .savedWaConnectedBadge {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.3);
 }
 
 .buyerWaRow {
@@ -2734,6 +2942,16 @@
     align-items: center;
     gap: 4px;
     flex-wrap: wrap;
+  }
+
+  .btnEditBuyer {
+    width: 18px;
+    height: 18px;
+  }
+
+  .btnEditBuyer svg {
+    width: 10px;
+    height: 10px;
   }
 
   .buyerHandle {

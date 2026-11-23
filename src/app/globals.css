@@ -1115,7 +1115,6 @@ select option,
     }
 
     /* Ketika mobile filter sheet terbuka: sembunyikan floating triggers agar tidak tabrakan */
-    :global(body.mobile-filter-open) .wa-floating-btn,
     body.mobile-filter-open .wa-floating-btn {
         transform: scale(0) !important;
         opacity: 0 !important;
@@ -1124,9 +1123,7 @@ select option,
         transition: transform 0.2s ease, opacity 0.2s ease, visibility 0s linear 0.2s !important;
     }
 
-    :global(body.mobile-filter-open) [class*="CustomerChatWidget"],
     body.mobile-filter-open [class*="CustomerChatWidget"],
-    :global(body.mobile-filter-open) [class*="launcherBtn"],
     body.mobile-filter-open [class*="launcherBtn"] {
         transform: scale(0) !important;
         opacity: 0 !important;
