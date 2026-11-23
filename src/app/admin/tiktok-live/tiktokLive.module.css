@@ -791,6 +791,65 @@
   box-shadow: 0 0 0 3px var(--primary-glow);
 }
 
+.customSelectTriggerActive {
+  border-color: var(--primary);
+  background: rgba(197, 160, 89, 0.08);
+}
+
+.selectActiveWarning {
+  border-color: #d97706 !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #d97706 !important;
+}
+
+:global([data-theme="dark"]) .selectActiveWarning {
+  border-color: #fbbf24 !important;
+  background: rgba(251, 191, 36, 0.14) !important;
+  color: #fbbf24 !important;
+}
+
+.selectActiveSuccess {
+  border-color: #10b981 !important;
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: #059669 !important;
+}
+
+:global([data-theme="dark"]) .selectActiveSuccess {
+  border-color: #34d399 !important;
+  background: rgba(52, 211, 153, 0.14) !important;
+  color: #34d399 !important;
+}
+
+.optDotWarning {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #d97706;
+  margin-right: 6px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+:global([data-theme="dark"]) .optDotWarning {
+  background: #fbbf24;
+}
+
+.optDotSuccess {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #10b981;
+  margin-right: 6px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+:global([data-theme="dark"]) .optDotSuccess {
+  background: #34d399;
+}
+
 .customSelectTrigger:disabled {
   opacity: 0.55;
   cursor: not-allowed;

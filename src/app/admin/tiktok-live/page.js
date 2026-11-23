@@ -170,7 +170,13 @@ function getEmptyCopy(statusFilter, hasSearchOrAccount, waFilter, dateFilter) {
   if (waFilter === 'UNSENT') {
     return {
       title: 'Semua pembeli sudah dikirimi WA',
-      desc: 'Bagus! Tidak ada pembeli aktif yang terlewat untuk dikirimi link checkout.',
+      desc: 'Bagus! Tidak ada pembeli yang terlewat untuk dikirimi link checkout.',
+    };
+  }
+  if (waFilter === 'SENT') {
+    return {
+      title: 'Belum ada pembeli yang dikirimi WA',
+      desc: 'Kirim link checkout via WhatsApp ke pembeli atau tandai status WA secara manual.',
     };
   }
   if (hasSearchOrAccount || (dateFilter && dateFilter !== 'ALL')) {
@@ -386,17 +392,36 @@ export default function AdminTikTokLivePage() {
     let unsent = 0;
     let sent = 0;
     for (const b of dateFilteredBaskets) {
-      const eff = getEffectiveStatus(b);
-      if (eff === 'OPEN' || eff === 'PENDING') {
-        if (b.waSentAt) {
-          sent += 1;
-        } else {
-          unsent += 1;
-        }
+      if (b.waSentAt) {
+        sent += 1;
+      } else {
+        unsent += 1;
       }
     }
-    return { unsent, sent };
+    return { unsent, sent, total: dateFilteredBaskets.length };
   }, [dateFilteredBaskets]);
+
+  const waFilterOptions = useMemo(
+    () => [
+      {
+        value: 'ALL',
+        label: `Semua Status WA (${waCounts.total})`,
+      },
+      {
+        value: 'UNSENT',
+        label: `Belum di-WA (${waCounts.unsent})`,
+        sublabel: 'Perlu dikirimi link checkout',
+        dot: 'warning',
+      },
+      {
+        value: 'SENT',
+        label: `Sudah di-WA (${waCounts.sent})`,
+        sublabel: 'Sudah pernah dikirimi pesan WA',
+        dot: 'success',
+      },
+    ],
+    [waCounts],
+  );
 
   const statusFilterOptions = useMemo(
     () => [
@@ -529,6 +554,8 @@ export default function AdminTikTokLivePage() {
       }
       if (waFilter === 'UNSENT') {
         if (b.waSentAt) return false;
+      } else if (waFilter === 'SENT') {
+        if (!b.waSentAt) return false;
       }
       if (q) {
         const inUser = (b.tiktokUsername || '').toLowerCase().includes(q);
@@ -1301,24 +1328,20 @@ export default function AdminTikTokLivePage() {
             />
           </div>
 
-          {/* Standalone Belum di-WA Filter Button (Terpisah, tidak dicampur) */}
-          <button
-            type="button"
-            className={`${styles.waQuickFilterBtn} ${waFilter === 'UNSENT' ? styles.waQuickFilterActive : ''}`}
-            onClick={() => setWaFilter((prev) => (prev === 'UNSENT' ? 'ALL' : 'UNSENT'))}
-            title={
-              waFilter === 'UNSENT'
-                ? 'Klik untuk kembali menampilkan semua pembeli'
-                : 'Filter pembeli aktif yang belum dikirimi WA link checkout'
-            }
-          >
-            <span className={styles.filterBtnIcon} aria-hidden="true">
-              {iconWhatsApp}
-            </span>
-            <span className={styles.waQuickFilterDot} />
-            <span>Belum di-WA</span>
-            <span className={styles.waQuickFilterCount}>{waCounts.unsent}</span>
-          </button>
+          {/* Status WA Filter Dropdown */}
+          <div className={styles.filterSelectWrap}>
+            <LiveSelect
+              value={waFilter}
+              onChange={setWaFilter}
+              options={waFilterOptions}
+              placeholder="Status WA"
+              size="sm"
+              ariaLabel="Filter status pengiriman WhatsApp"
+              leadingIcon={iconWhatsApp}
+              isActive={waFilter !== 'ALL'}
+              activeVariant={waFilter === 'UNSENT' ? 'warning' : waFilter === 'SENT' ? 'success' : null}
+            />
+          </div>
 
           {/* Reset Filter Button */}
           {hasActiveFilters && (

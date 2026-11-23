@@ -156,6 +156,41 @@
     transform: translateY(0);
 }
 
+/* Hero Skeleton state while events are loading */
+.heroSlideSkeleton {
+    pointer-events: none;
+    z-index: 2;
+}
+
+.heroSkeletonTag {
+    width: 150px;
+    height: 26px;
+    border-radius: 9999px;
+    margin-bottom: 1.15rem;
+}
+
+.heroSkeletonTitle {
+    width: 340px;
+    max-width: 85%;
+    height: 48px;
+    border-radius: 8px;
+    margin-bottom: 0.85rem;
+}
+
+.heroSkeletonDesc {
+    width: 440px;
+    max-width: 95%;
+    height: 42px;
+    border-radius: 6px;
+    margin-bottom: 1.75rem;
+}
+
+.heroSkeletonBtn {
+    width: 160px;
+    height: 44px;
+    border-radius: 9999px;
+}
+
 /* Curation Tag */
 .heroCurationTag {
     display: inline-flex;

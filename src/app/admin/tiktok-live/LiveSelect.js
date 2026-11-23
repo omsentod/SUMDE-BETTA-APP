@@ -15,6 +15,8 @@ export default function LiveSelect({
   size = 'md',
   ariaLabel,
   leadingIcon = null,
+  isActive = false,
+  activeVariant = null,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -86,6 +88,12 @@ export default function LiveSelect({
           size === 'sm' ? styles.customSelectTriggerSm : ''
         } ${isOpen ? styles.customSelectTriggerOpen : ''} ${
           !selectedOption ? styles.customSelectPlaceholder : ''
+        } ${isActive ? styles.customSelectTriggerActive : ''} ${
+          activeVariant === 'warning'
+            ? styles.selectActiveWarning
+            : activeVariant === 'success'
+            ? styles.selectActiveSuccess
+            : ''
         }`}
       >
         <span className={styles.customSelectTriggerLeft}>
@@ -96,6 +104,12 @@ export default function LiveSelect({
           )}
           <span className={styles.customSelectValue}>
             <span className={styles.customSelectValueMain}>
+              {selectedOption?.dot === 'warning' && (
+                <span className={styles.optDotWarning} aria-hidden="true" />
+              )}
+              {selectedOption?.dot === 'success' && (
+                <span className={styles.optDotSuccess} aria-hidden="true" />
+              )}
               {selectedOption ? selectedOption.label : placeholder}
             </span>
             {selectedOption?.sublabel && (
@@ -205,7 +219,15 @@ export default function LiveSelect({
                       onClick={() => handlePick(opt.value)}
                     >
                       <span className={styles.customSelectOptionText}>
-                        <span className={styles.customSelectOptionLabel}>{opt.label}</span>
+                        <span className={styles.customSelectOptionLabel}>
+                          {opt.dot === 'warning' && (
+                            <span className={styles.optDotWarning} aria-hidden="true" />
+                          )}
+                          {opt.dot === 'success' && (
+                            <span className={styles.optDotSuccess} aria-hidden="true" />
+                          )}
+                          {opt.label}
+                        </span>
                         {opt.sublabel && (
                           <span className={styles.customSelectOptionSub}>{opt.sublabel}</span>
                         )}

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
+import { getActivePromoEvents } from '@/lib/events';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,47 +15,8 @@ export async function GET(request) {
     const activeOnly = searchParams.get('active') === 'true';
 
     if (activeOnly) {
-      const now = new Date();
-
-      // 1. Ambil event yang SEDANG BERLANGSUNG (isActive=true dan saat ini berada di antara startDate & endDate jika diset)
-      const ongoingEvents = await prisma.promoEvent.findMany({
-        where: {
-          isActive: true,
-          AND: [
-            {
-              OR: [
-                { startDate: null },
-                { startDate: { lte: now } }
-              ]
-            },
-            {
-              OR: [
-                { endDate: null },
-                { endDate: { gte: now } }
-              ]
-            }
-          ]
-        },
-        orderBy: { createdAt: 'desc' }
-      });
-
-      let combined = [...ongoingEvents];
-
-      // 2. Jika event berlangsung kurang dari 5, ambil sisa slot dari event MENDATANG (upcoming) terdekat
-      if (combined.length < 5) {
-        const slotsNeeded = 5 - combined.length;
-        const upcomingEvents = await prisma.promoEvent.findMany({
-          where: {
-            isActive: true,
-            startDate: { gt: now }
-          },
-          orderBy: { startDate: 'asc' },
-          take: slotsNeeded
-        });
-        combined = [...combined, ...upcomingEvents];
-      }
-
-      return NextResponse.json(combined);
+      const activeEvents = await getActivePromoEvents();
+      return NextResponse.json(activeEvents);
     } else {
       // Ambil semua event untuk admin dashboard atau halaman list event lengkap
       const events = await prisma.promoEvent.findMany({
