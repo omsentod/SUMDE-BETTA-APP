@@ -323,6 +323,12 @@ export const SYSTEM_PERMISSIONS = [
         description: 'Membuka halaman /tasks dan melihat kartu tugas beserta detail SOP.',
       },
       {
+        key: 'tasks:overview_view',
+        action: 'view',
+        label: 'Lihat Grafik & Ringkasan Operasional',
+        description: 'Mengakses halaman grafik dan ringkasan Board Tugas, Kartu Stok Packing, serta Kartu Stok Ikan & Farm.',
+      },
+      {
         key: 'tasks:create',
         action: 'create',
         label: 'Buat Tugas Baru (Create)',

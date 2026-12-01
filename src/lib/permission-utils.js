@@ -174,6 +174,6 @@ export function getFirstAccessibleAdminRoute(can) {
   if (can('events:view')) return '/admin/events';
   if (can('telegram:view') || can('events:telegram')) return '/admin/telegram';
   if (can('tiktok:view') || can('events:tiktok')) return '/admin/tiktok-live';
-  if (can('tasks:view') || can('schedules:view')) return '/tasks';
+  if (can('tasks:view') || can('schedules:view') || can('tasks:overview_view')) return '/tasks';
   return null;
 }

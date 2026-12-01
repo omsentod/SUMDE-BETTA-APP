@@ -31,6 +31,7 @@ import TasksBottomNav from './TasksBottomNav';
 import ScheduleTimelineView from './ScheduleTimelineView';
 import ManagementModule from './ManagementModule';
 import TaskReportsModule from './TaskReportsModule';
+import TasksOverviewModule from './TasksOverviewModule';
 import PackingModule from './PackingModule';
 import BreedingModule from './BreedingModule';
 import useTasksRealtime from './useTasksRealtime';
@@ -64,6 +65,9 @@ function TasksPageContent() {
 
   // Granular RBAC checks
   const isAdmin = currentUser?.role === 'admin';
+  const canViewBoard =
+    isAdmin || canUser(currentUser, 'tasks:view') || canUser(currentUser, 'schedules:view');
+  const canViewOverview = isAdmin || canUser(currentUser, 'tasks:overview_view');
   const canCreateTask = isAdmin || canUser(currentUser, 'tasks:create');
   const canUpdateTask = isAdmin || canUser(currentUser, 'tasks:update');
   const canDeleteTask = isAdmin || canUser(currentUser, 'tasks:delete');
@@ -112,8 +116,10 @@ function TasksPageContent() {
   // Navigation & Workspace State
   const [requestedTab, setRequestedTab] = useState(() => {
     const tab = searchParams.get('tab');
-    return ['tasks', 'manage', 'reports', 'packing', 'breeding'].includes(tab) ? tab : 'tasks';
-  }); // 'tasks' | 'manage' | 'reports' | 'packing' | 'breeding'
+    return ['overview', 'tasks', 'manage', 'reports', 'packing', 'breeding'].includes(tab)
+      ? tab
+      : 'tasks';
+  }); // 'overview' | 'tasks' | 'manage' | 'reports' | 'packing' | 'breeding'
   const [requestedFarmSection, setRequestedFarmSection] = useState(() => {
     const sec = searchParams.get('section');
     const sub = searchParams.get('subtab');
@@ -232,12 +238,34 @@ function TasksPageContent() {
   );
 
   const activeTab = useMemo(() => {
-    if (requestedTab === 'manage' && !canAccessManagement) return 'tasks';
-    if (requestedTab === 'reports' && !canViewReports) return 'tasks';
-    if (requestedTab === 'packing' && !canViewPacking) return 'tasks';
-    if (requestedTab === 'breeding' && !canViewBreeding) return 'tasks';
+    const fallbackTab = canViewBoard
+      ? 'tasks'
+      : canViewOverview
+      ? 'overview'
+      : canViewBreeding
+      ? 'breeding'
+      : canViewPacking
+      ? 'packing'
+      : canViewReports
+      ? 'reports'
+      : 'tasks';
+
+    if (requestedTab === 'overview' && !canViewOverview) return fallbackTab;
+    if (requestedTab === 'manage' && !canAccessManagement) return fallbackTab;
+    if (requestedTab === 'reports' && !canViewReports) return fallbackTab;
+    if (requestedTab === 'packing' && !canViewPacking) return fallbackTab;
+    if (requestedTab === 'breeding' && !canViewBreeding) return fallbackTab;
+    if (requestedTab === 'tasks' && !canViewBoard) return fallbackTab;
     return requestedTab;
-  }, [requestedTab, canAccessManagement, canViewReports, canViewPacking, canViewBreeding]);
+  }, [
+    requestedTab,
+    canViewOverview,
+    canViewBoard,
+    canAccessManagement,
+    canViewReports,
+    canViewPacking,
+    canViewBreeding,
+  ]);
 
   // Task, Shift, Schedule, & User/Division DB State
   const [tasks, setTasks] = useState(INITIAL_TASKS);
@@ -1010,6 +1038,7 @@ function TasksPageContent() {
   };
 
   const activeTabSubheading = useMemo(() => {
+    if (activeTab === 'overview') return 'GRAFIK & RINGKASAN';
     if (activeTab === 'manage') return 'MANAJEMEN TASK & SHIFT';
     if (activeTab === 'reports') return 'LAPORAN DIVISI & PIC';
     if (activeTab === 'packing') return 'KARTU STOK PACKING';
@@ -1110,31 +1139,55 @@ function TasksPageContent() {
             <div className={styles.sidebarSection}>
               <div className={styles.sidebarSectionTitle}>Modul Operasional</div>
               <div className={styles.sidebarNav}>
-                <button
-                  type="button"
-                  className={`${styles.sidebarNavItem} ${
-                    activeTab === 'tasks' ? styles.sidebarNavItemActive : ''
-                  }`}
-                  onClick={() => handleSelectTab('tasks')}
-                >
-                  <div className={styles.sidebarItemLeft}>
-                    <span className={styles.sidebarItemIcon}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="3" y="3" width="18" height="18" rx="2" />
-                        <path d="M8 7v10" />
-                        <path d="M16 7v6" />
-                      </svg>
-                    </span>
-                    <span className={styles.sidebarItemLabel}>Board & List Tugas</span>
-                  </div>
-                  <span
-                    className={`${styles.sidebarItemBadge} ${
-                      activeTab === 'tasks' ? styles.sidebarItemBadgeActive : ''
+                {canViewOverview && (
+                  <button
+                    type="button"
+                    className={`${styles.sidebarNavItem} ${
+                      activeTab === 'overview' ? styles.sidebarNavItemActive : ''
                     }`}
+                    onClick={() => handleSelectTab('overview')}
                   >
-                    {totalCount}
-                  </span>
-                </button>
+                    <div className={styles.sidebarItemLeft}>
+                      <span className={styles.sidebarItemIcon}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 3v18h18" />
+                          <rect x="7" y="10" width="3" height="7" rx="0.5" />
+                          <rect x="12" y="6" width="3" height="11" rx="0.5" />
+                          <rect x="17" y="13" width="3" height="4" rx="0.5" />
+                        </svg>
+                      </span>
+                      <span className={styles.sidebarItemLabel}>Grafik &amp; Ringkasan</span>
+                    </div>
+                  </button>
+                )}
+
+                {canViewBoard && (
+                  <button
+                    type="button"
+                    className={`${styles.sidebarNavItem} ${
+                      activeTab === 'tasks' ? styles.sidebarNavItemActive : ''
+                    }`}
+                    onClick={() => handleSelectTab('tasks')}
+                  >
+                    <div className={styles.sidebarItemLeft}>
+                      <span className={styles.sidebarItemIcon}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="3" y="3" width="18" height="18" rx="2" />
+                          <path d="M8 7v10" />
+                          <path d="M16 7v6" />
+                        </svg>
+                      </span>
+                      <span className={styles.sidebarItemLabel}>Board &amp; List Tugas</span>
+                    </div>
+                    <span
+                      className={`${styles.sidebarItemBadge} ${
+                        activeTab === 'tasks' ? styles.sidebarItemBadgeActive : ''
+                      }`}
+                    >
+                      {totalCount}
+                    </span>
+                  </button>
+                )}
 
                 {canAccessManagement && (
                   <button
@@ -1975,6 +2028,23 @@ function TasksPageContent() {
             />
           )}
 
+          {/* TAB 0: GRAFIK & RINGKASAN OPERASIONAL */}
+          {activeTab === 'overview' && canViewOverview && (
+            <TasksOverviewModule
+              currentUserId={currentUserId}
+              materials={materials}
+              packingLogs={packingLogs}
+              criticalMaterialCount={criticalMaterialCount}
+              canViewBoard={canViewBoard}
+              canViewPacking={canViewPacking}
+              canViewBreederSection={canViewBreederSection}
+              canViewGroomerSection={canViewGroomerSection}
+              onNavigateTab={handleSelectTab}
+              onNavigateFarmSection={handleSelectFarmSection}
+              onSessionExpired={emitSessionExpired}
+            />
+          )}
+
           {/* TAB 5: KARTU STOK IKAN & FARM (BREEDER / GROOMER) */}
           {activeTab === 'breeding' && canViewBreeding && (
             <BreedingModule
@@ -2011,7 +2081,9 @@ function TasksPageContent() {
         canViewRacks={canViewRacks}
         onChangeFarmSection={handleSelectFarmSection}
         onChangeFarmSubTab={handleSelectFarmSubTab}
-        onReturnToBoard={() => handleSelectTab('tasks')}
+        onReturnToBoard={() =>
+          handleSelectTab(canViewBoard ? 'tasks' : canViewOverview ? 'overview' : 'tasks')
+        }
         onOpenSidebar={() => setIsSidebarOpen(true)}
         taskCount={inProgressCount}
         scheduleCount={shifts.length}
