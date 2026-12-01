@@ -3,7 +3,10 @@
  * Menghubungkan sistem Daily Drop 24 Jam & Flash Sale dengan grup Telegram.
  */
 
+import crypto from 'crypto';
+
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
+let cachedBotUsername = null;
 
 function formatIDR(amount) {
   return new Intl.NumberFormat('id-ID', {
@@ -24,6 +27,81 @@ export function getTelegramConfig() {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET || '';
 
   return { token, defaultChatId, appUrl, secret };
+}
+
+export function getTelegramPublicAppUrl() {
+  const { appUrl } = getTelegramConfig();
+  return appUrl && !appUrl.startsWith('http://localhost')
+    ? appUrl
+    : 'https://sumdebetta.com';
+}
+
+function getTelegramCartSecret() {
+  const secret =
+    process.env.TELEGRAM_WEBHOOK_SECRET ||
+    process.env.AUTH_SECRET ||
+    process.env.TELEGRAM_BOT_TOKEN;
+  if (!secret) {
+    throw new Error('Secret untuk token keranjang Telegram belum dikonfigurasi.');
+  }
+  return secret;
+}
+
+export function createTelegramCartToken(telegramId, ttlMs = 24 * 60 * 60 * 1000) {
+  const tgId = String(telegramId || '').trim();
+  if (!tgId) throw new Error('Telegram user ID wajib diisi.');
+
+  const payload = Buffer.from(
+    JSON.stringify({ tgId, exp: Date.now() + ttlMs }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getTelegramCartSecret())
+    .update(payload)
+    .digest('base64url');
+
+  return `${payload}.${sig}`;
+}
+
+export function verifyTelegramCartToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  try {
+    const [payloadB64, sigB64] = token.split('.');
+    if (!payloadB64 || !sigB64) return null;
+
+    const expectedSig = crypto
+      .createHmac('sha256', getTelegramCartSecret())
+      .update(payloadB64)
+      .digest('base64url');
+
+    const a = Buffer.from(sigB64, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return null;
+    }
+
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!parsed?.tgId || !parsed?.exp || Date.now() > Number(parsed.exp)) {
+      return null;
+    }
+    return String(parsed.tgId);
+  } catch {
+    return null;
+  }
+}
+
+export async function getTelegramBotUsername() {
+  if (cachedBotUsername) return cachedBotUsername;
+  try {
+    const me = await callTelegramApi('getMe', {});
+    if (me?.username) {
+      cachedBotUsername = me.username;
+      return cachedBotUsername;
+    }
+  } catch (err) {
+    console.warn('Gagal mengambil username bot Telegram:', err.message);
+  }
+  return null;
 }
 
 /**
@@ -201,19 +279,11 @@ export function buildDropInlineKeyboard(product, status = 'OPEN') {
     };
   }
 
-  // Status OPEN (Bisa diambil langsung via Checkout Web App / URL)
-  const checkoutUrl = `${baseUrl}/checkout?buyNow=${product.id}&dropNumber=${encodeURIComponent(product.dropNumber || '')}&eventId=${product.broadcastEventId || ''}`;
-  const isHttps = checkoutUrl.startsWith('https://');
-
-  const dealButton = isHttps
-    ? {
-        text: `⚡ DEAL SEKARANG (${product.dropNumber || '#DROP'})`,
-        web_app: { url: checkoutUrl },
-      }
-    : {
-        text: `⚡ DEAL SEKARANG (${product.dropNumber || '#DROP'})`,
-        url: checkoutUrl,
-      };
+  // Status OPEN (Mode Keranjang Bot: klik tetap di grup, bot kirim ringkasan & tombol Checkout Gabungan)
+  const dealButton = {
+    text: `⚡ DEAL SEKARANG (${product.dropNumber || '#DROP'})`,
+    callback_data: `take:${product.id}`,
+  };
 
   const secondaryRow = [];
   if (hasYtVideo) {
@@ -226,6 +296,74 @@ export function buildDropInlineKeyboard(product, status = 'OPEN') {
       [dealButton],
       secondaryRow,
     ],
+  };
+}
+
+/**
+ * Susun pesan & inline keyboard Keranjang Telegram untuk DM pembeli (1x ongkir).
+ */
+export function buildTelegramCartPayload(products = [], buyerDisplay = 'Pembeli', tgId) {
+  const active = Array.isArray(products) ? products : [];
+  if (active.length === 0) {
+    return {
+      text:
+        `🛒 *KERANJANG FLASH DEAL KOSONG*\n` +
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        `Belum ada ikan yang sedang Anda amankan.\n\n` +
+        `Klik tombol *⚡ DEAL SEKARANG* pada postingan ikan di grup untuk mengamankan banyak ikan dan menggabungkannya dalam *1× ongkir*.`,
+      reply_markup: { inline_keyboard: [] },
+    };
+  }
+
+  const baseUrl = getTelegramPublicAppUrl();
+  const token = createTelegramCartToken(tgId);
+  const checkoutUrl = `${baseUrl}/checkout?tgCart=${encodeURIComponent(token)}&telegramUser=${encodeURIComponent(buyerDisplay)}`;
+  const isHttps = checkoutUrl.startsWith('https://');
+
+  const now = new Date();
+  let maxExpiry = null;
+  let subtotal = 0;
+
+  const lines = active.map((p, idx) => {
+    const code = p.dropNumber || `#${idx + 1}`;
+    const safeName = (p.name || 'Koleksi Ikan').replace(/[_*`[\]]/g, ' ').trim();
+    const price = Number(p.price) || 0;
+    subtotal += price;
+    if (p.bookedUntil) {
+      const d = new Date(p.bookedUntil);
+      if (!maxExpiry || d > maxExpiry) maxExpiry = d;
+    }
+    return `${idx + 1}. \`${code}\` — *${safeName}* (${formatIDR(price)})`;
+  });
+
+  const minsLeft = maxExpiry ? Math.max(1, Math.ceil((maxExpiry - now) / 60000)) : 15;
+
+  const text =
+    `🛒 *KERANJANG FLASH DEAL ANDA*\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `👤 Akun: *@${String(buyerDisplay || 'Pembeli').replace(/^@/, '')}*\n` +
+    `🐟 Jumlah Ikan: *${active.length} ekor*\n` +
+    `⏳ Sisa Waktu Kunci: *~${minsLeft} menit*\n\n` +
+    `${lines.join('\n')}\n\n` +
+    `💰 *Subtotal Ikan:* *${formatIDR(subtotal)}*\n` +
+    `📦 _Semua ikan di atas digabung dalam 1 paket (1× ongkir). Masih bisa tambah ikan lain di grup sebelum checkout!_`;
+
+  const checkoutBtn = isHttps
+    ? { text: `🛒 Checkout Semua (${active.length} Ikan)`, web_app: { url: checkoutUrl } }
+    : { text: `🛒 Checkout Semua (${active.length} Ikan)`, url: checkoutUrl };
+
+  return {
+    text,
+    checkoutUrl,
+    reply_markup: {
+      inline_keyboard: [
+        [checkoutBtn],
+        [
+          { text: '🔄 Segarkan', callback_data: 'cart:refresh' },
+          { text: '❌ Batalkan Semua', callback_data: 'cart:release_all' },
+        ],
+      ],
+    },
   };
 }
 

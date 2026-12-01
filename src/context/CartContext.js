@@ -106,7 +106,14 @@ export function CartProvider({ children }) {
             // Legacy entries (migrated pre-TTL, no _buyNowAt) dan entry yang
             // sudah lewat TTL dianggap basi — buang supaya tidak membajak
             // checkout session yang sedang berjalan sekarang.
-            if (initialDirect && Date.now() - (initialDirect._buyNowAt || 0) > BUY_NOW_TTL_MS) {
+            const directCreatedAt = Array.isArray(initialDirect)
+                ? (initialDirect[0]?._buyNowAt || 0)
+                : (initialDirect?._buyNowAt || 0);
+            if (
+                initialDirect &&
+                ((Array.isArray(initialDirect) && initialDirect.length === 0) ||
+                    Date.now() - directCreatedAt > BUY_NOW_TTL_MS)
+            ) {
                 initialDirect = null;
                 localStorage.removeItem(directKey);
             }
@@ -172,7 +179,7 @@ export function CartProvider({ children }) {
         setIsCartOpen(true);
     }, []);
 
-    const buyNow = useCallback((product, qty = 1) => {
+    const normalizeDirectEntry = (product, qty = 1, timestamp = Date.now()) => {
         const buyQty = typeof qty === 'number' && qty > 0 ? qty : (product?.quantity || 1);
         const unitCount = Math.max(1, parseInt(product?.unitCount, 10) || 1);
         const basePrice = product.basePrice ?? product.regularPrice ?? product.price;
@@ -182,7 +189,7 @@ export function CartProvider({ children }) {
             { size: product.selectedSize, price: basePrice, unitCount },
             buyQty * unitCount
         );
-        setDirectCheckoutItem({
+        return {
             ...product,
             unitCount,
             productPrice,
@@ -190,8 +197,21 @@ export function CartProvider({ children }) {
             price: itemPrice,
             quantity: buyQty,
             checked: true,
-            _buyNowAt: Date.now(),
-        });
+            _buyNowAt: timestamp,
+        };
+    };
+
+    const buyNow = useCallback((product, qty = 1) => {
+        setDirectCheckoutItem(normalizeDirectEntry(product, qty));
+    }, []);
+
+    const buyNowBatch = useCallback((products = []) => {
+        if (!Array.isArray(products) || products.length === 0) {
+            setDirectCheckoutItem(null);
+            return;
+        }
+        const now = Date.now();
+        setDirectCheckoutItem(products.map((p) => normalizeDirectEntry(p, p?.quantity || 1, now)));
     }, []);
 
     const toggleItemCheck = useCallback((id, selectedSize) => {
@@ -224,19 +244,31 @@ export function CartProvider({ children }) {
         });
     }, []);
 
+    const updateDirectEntryQty = (entry, targetQty) => {
+        const unitCount = Math.max(1, parseInt(entry.unitCount, 10) || 1);
+        const productPrice = entry.productPrice ?? entry.price;
+        const basePrice = entry.basePrice ?? productPrice;
+        const newPrice = getEffectiveUnitPrice(
+            { ...entry, price: productPrice },
+            { size: entry.selectedSize, price: basePrice, unitCount },
+            targetQty * unitCount
+        );
+        return { ...entry, quantity: targetQty, price: newPrice };
+    };
+
     const updateQuantity = useCallback((id, delta, selectedSize) => {
         setDirectCheckoutItem((prev) => {
-            if (prev && prev.id === id && prev.selectedSize === selectedSize) {
-                const newQty = Math.max(1, (prev.quantity || 1) + delta);
-                const unitCount = Math.max(1, parseInt(prev.unitCount, 10) || 1);
-                const productPrice = prev.productPrice ?? prev.price;
-                const basePrice = prev.basePrice ?? productPrice;
-                const newPrice = getEffectiveUnitPrice(
-                    { ...prev, price: productPrice },
-                    { size: prev.selectedSize, price: basePrice, unitCount },
-                    newQty * unitCount
-                );
-                return { ...prev, quantity: newQty, price: newPrice };
+            if (!prev) return prev;
+            if (Array.isArray(prev)) {
+                return prev.map((entry) => {
+                    if (entry.id === id && entry.selectedSize === selectedSize) {
+                        return updateDirectEntryQty(entry, Math.max(1, (entry.quantity || 1) + delta));
+                    }
+                    return entry;
+                });
+            }
+            if (prev.id === id && prev.selectedSize === selectedSize) {
+                return updateDirectEntryQty(prev, Math.max(1, (prev.quantity || 1) + delta));
             }
             return prev;
         });
@@ -255,16 +287,16 @@ export function CartProvider({ children }) {
     const setQuantity = useCallback((id, newQty, selectedSize) => {
         const targetQty = Math.max(1, parseInt(newQty, 10) || 1);
         setDirectCheckoutItem((prev) => {
-            if (prev && prev.id === id && prev.selectedSize === selectedSize) {
-                const unitCount = Math.max(1, parseInt(prev.unitCount, 10) || 1);
-                const productPrice = prev.productPrice ?? prev.price;
-                const basePrice = prev.basePrice ?? productPrice;
-                const newPrice = getEffectiveUnitPrice(
-                    { ...prev, price: productPrice },
-                    { size: prev.selectedSize, price: basePrice, unitCount },
-                    targetQty * unitCount
+            if (!prev) return prev;
+            if (Array.isArray(prev)) {
+                return prev.map((entry) =>
+                    (entry.id === id && entry.selectedSize === selectedSize)
+                        ? updateDirectEntryQty(entry, targetQty)
+                        : entry
                 );
-                return { ...prev, quantity: targetQty, price: newPrice };
+            }
+            if (prev.id === id && prev.selectedSize === selectedSize) {
+                return updateDirectEntryQty(prev, targetQty);
             }
             return prev;
         });
@@ -280,9 +312,14 @@ export function CartProvider({ children }) {
     }, []);
 
     const removeFromCart = useCallback((id, selectedSize) => {
-        setDirectCheckoutItem((prev) =>
-            (prev && prev.id === id && prev.selectedSize === selectedSize) ? null : prev
-        );
+        setDirectCheckoutItem((prev) => {
+            if (!prev) return prev;
+            if (Array.isArray(prev)) {
+                const next = prev.filter((entry) => !(entry.id === id && entry.selectedSize === selectedSize));
+                return next.length > 0 ? next : null;
+            }
+            return (prev.id === id && prev.selectedSize === selectedSize) ? null : prev;
+        });
         setCart((prev) => {
             const nextCart = prev.filter((item) => !(item.id === id && item.selectedSize === selectedSize));
             return recalculateCartItems(nextCart);
@@ -324,23 +361,21 @@ export function CartProvider({ children }) {
         [cart]
     );
 
-    const checkoutItems = useMemo(
-        () => directCheckoutItem ? [directCheckoutItem] : cart.filter((i) => i.checked !== false),
-        [cart, directCheckoutItem]
-    );
+    const checkoutItems = useMemo(() => {
+        if (Array.isArray(directCheckoutItem)) {
+            return directCheckoutItem.length > 0 ? directCheckoutItem : cart.filter((i) => i.checked !== false);
+        }
+        return directCheckoutItem ? [directCheckoutItem] : cart.filter((i) => i.checked !== false);
+    }, [cart, directCheckoutItem]);
 
     const checkoutTotal = useMemo(
-        () => directCheckoutItem
-            ? directCheckoutItem.price * (directCheckoutItem.quantity || 1)
-            : checkoutItems.reduce((sum, i) => sum + i.price * (i.quantity || 1), 0),
-        [directCheckoutItem, checkoutItems]
+        () => checkoutItems.reduce((sum, i) => sum + i.price * (i.quantity || 1), 0),
+        [checkoutItems]
     );
 
     const checkoutCount = useMemo(
-        () => directCheckoutItem
-            ? (directCheckoutItem.quantity || 1)
-            : checkoutItems.reduce((sum, i) => sum + (i.quantity || 1), 0),
-        [directCheckoutItem, checkoutItems]
+        () => checkoutItems.reduce((sum, i) => sum + (i.quantity || 1), 0),
+        [checkoutItems]
     );
 
     // ---- Stable provider value — this is the fix. Without useMemo, every
@@ -351,6 +386,7 @@ export function CartProvider({ children }) {
         cart,
         addToCart,
         buyNow,
+        buyNowBatch,
         toggleItemCheck,
         toggleAllChecked,
         removeCheckedItems,
@@ -375,7 +411,7 @@ export function CartProvider({ children }) {
         cart, directCheckoutItem, isCartOpen,
         total, itemCount, cartCheckedTotal, checkedCount, allChecked,
         checkoutItems, checkoutTotal, checkoutCount,
-        addToCart, buyNow, toggleItemCheck, toggleAllChecked, removeCheckedItems,
+        addToCart, buyNow, buyNowBatch, toggleItemCheck, toggleAllChecked, removeCheckedItems,
         updateQuantity, setQuantity, removeFromCart,
         clearCart, clearCheckout, toggleCart,
     ]);

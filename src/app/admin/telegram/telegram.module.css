@@ -729,6 +729,13 @@
     line-height: 1.35;
 }
 
+.productMiniInfo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
 .cellMuted {
     font-size: 0.82rem;
     color: var(--text-muted);

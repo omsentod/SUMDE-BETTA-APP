@@ -11,13 +11,14 @@ import { useToast } from '@/context/ToastContext';
 import styles from './checkout.module.css';
 
 function CheckoutContent() {
-    const { checkoutItems: cart, checkoutTotal: total, updateQuantity, removeFromCart, buyNow } = useCart();
+    const { checkoutItems: cart, checkoutTotal: total, updateQuantity, removeFromCart, buyNow, buyNowBatch } = useCart();
     const { currentUser, fetchMyAddresses, createAddress } = useAuth();
     const { toast, confirmDialog } = useToast();
     const router = useRouter();
     const searchParams = useSearchParams();
 
     const buyNowParam = searchParams.get('buyNow');
+    const tgCartParam = searchParams.get('tgCart');
     const dropNumberParam = searchParams.get('dropNumber');
     const telegramUserParam = searchParams.get('telegramUser');
     const eventIdParam = searchParams.get('eventId');
@@ -69,9 +70,61 @@ function CheckoutContent() {
         }, 3000);
     };
 
+    // Auto-load keranjang multi-ikan Telegram (?tgCart=<signedToken>) untuk 1x ongkir
+    useEffect(() => {
+        if (!tgCartParam) return;
+        let cancelled = false;
+
+        fetch(`/api/telegram/cart?token=${encodeURIComponent(tgCartParam)}`, { cache: 'no-store' })
+            .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
+            .then(({ ok, data }) => {
+                if (cancelled) return;
+                if (!ok) {
+                    toast.error(data.error || 'Sesi keranjang Telegram tidak valid atau sudah berakhir.');
+                    return;
+                }
+
+                const prods = Array.isArray(data.products) ? data.products : [];
+                if (prods.length === 0) {
+                    buyNowBatch([]);
+                    setDropBooking(null);
+                    toast.info('Keranjang Flash Deal Anda kosong atau waktu booking sudah habis.');
+                    return;
+                }
+
+                buyNowBatch(
+                    prods.map((p) => ({
+                        id: p.id,
+                        name: p.name,
+                        price: p.price,
+                        image: p.image || (p.images && p.images[0]) || '/img/betta-1.png',
+                        category: p.category,
+                        dropNumber: p.dropNumber,
+                        weight: p.weight,
+                        isLiveFish: p.isLiveFish,
+                    }))
+                );
+
+                setDropBooking({
+                    isBatch: true,
+                    tgCartToken: tgCartParam,
+                    count: prods.length,
+                    dropNumber: prods.length === 1 ? (prods[0].dropNumber || '#DROP') : `${prods.length} Ikan`,
+                    telegramUser: data.telegramUser || telegramUserParam || 'Pembeli',
+                    bookedUntil: data.expiresAt,
+                });
+            })
+            .catch((err) => {
+                console.error('Gagal mengambil keranjang Telegram:', err);
+                if (!cancelled) toast.error('Gagal memuat keranjang Flash Deal Telegram.');
+            });
+
+        return () => { cancelled = true; };
+    }, [tgCartParam, telegramUserParam, buyNowBatch, toast]);
+
     // Auto-load buyNow drop product from query params and lock booking in Telegram
     useEffect(() => {
-        if (!buyNowParam) return;
+        if (!buyNowParam || tgCartParam) return;
         let cancelled = false;
 
         let tgUser = telegramUserParam || '';
@@ -125,13 +178,15 @@ function CheckoutContent() {
             .catch(err => console.error('Gagal mengambil data buyNow:', err));
 
         return () => { cancelled = true; };
-    }, [buyNowParam, dropNumberParam, telegramUserParam, buyNow, toast]);
+    }, [buyNowParam, tgCartParam, dropNumberParam, telegramUserParam, buyNow, toast]);
 
     const handleCancelDropBooking = async () => {
-        if (!buyNowParam) return;
+        if (!buyNowParam && !(dropBooking?.isBatch && dropBooking?.tgCartToken)) return;
         const confirmed = await confirmDialog({
-            title: 'Batalkan Flash Deal?',
-            message: 'Apakah Anda yakin ingin membatalkan transaksi ini? Ikan akan kembali dibuka untuk anggota lain di grup Telegram.',
+            title: dropBooking?.isBatch ? 'Batalkan Semua Flash Deal?' : 'Batalkan Flash Deal?',
+            message: dropBooking?.isBatch
+                ? 'Semua ikan di keranjang Telegram Anda akan dilepas dan kembali tersedia di grup. Lanjutkan?'
+                : 'Apakah Anda yakin ingin membatalkan transaksi ini? Ikan akan kembali dibuka untuk anggota lain di grup Telegram.',
             confirmText: 'Ya, Batalkan',
             cancelText: 'Lanjutkan Transaksi',
             isDanger: true,
@@ -139,12 +194,22 @@ function CheckoutContent() {
         if (!confirmed) return;
 
         try {
-            await fetch('/api/telegram/release', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ productId: buyNowParam }),
-            });
-            toast.info('Booking telah dibatalkan.');
+            if (dropBooking?.isBatch && dropBooking?.tgCartToken) {
+                await fetch('/api/telegram/cart', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: dropBooking.tgCartToken }),
+                });
+                buyNowBatch([]);
+                toast.info('Semua booking telah dibatalkan.');
+            } else {
+                await fetch('/api/telegram/release', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ productId: buyNowParam }),
+                });
+                toast.info('Booking telah dibatalkan.');
+            }
             router.push('/produk');
         } catch {
             router.push('/produk');
@@ -160,6 +225,29 @@ function CheckoutContent() {
             isDanger: true,
         });
         if (!confirmed) return;
+
+        if (dropBooking?.isBatch && dropBooking?.tgCartToken) {
+            try {
+                await fetch('/api/telegram/cart', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: dropBooking.tgCartToken, productId: item.id }),
+                });
+                setDropBooking((prev) => {
+                    if (!prev) return null;
+                    const nextCount = Math.max(0, (prev.count || 1) - 1);
+                    if (nextCount === 0) return null;
+                    return {
+                        ...prev,
+                        count: nextCount,
+                        dropNumber: nextCount === 1 ? (cart.find((c) => c.id !== item.id)?.dropNumber || '#DROP') : `${nextCount} Ikan`,
+                    };
+                });
+            } catch {
+                // fallback tetap hapus dari UI checkout
+            }
+        }
+
         removeFromCart(item.id, item.selectedSize);
         toast.info(`"${item.name}" dihapus dari pesanan.`);
     };
@@ -545,9 +633,15 @@ function CheckoutContent() {
                             <div className={styles.dropBannerLeft}>
                                 <span className={styles.dropBadge}>{dropBooking.dropNumber}</span>
                                 <div>
-                                    <div className={styles.dropBannerTitle}>Flash Deal Sedang Diamankan</div>
+                                    <div className={styles.dropBannerTitle}>
+                                        {dropBooking.isBatch && dropBooking.count > 1
+                                            ? `${dropBooking.count} Ikan Flash Deal Diamankan (1× Ongkir)`
+                                            : 'Flash Deal Sedang Diamankan'}
+                                    </div>
                                     <div className={styles.dropBannerSub}>
-                                        Ikan ini terkunci untuk akun Telegram @{dropBooking.telegramUser.replace(/^@/, '')} (Batas Waktu: 15 Menit).
+                                        {dropBooking.isBatch && dropBooking.count > 1
+                                            ? `${dropBooking.count} ikan terkunci untuk akun Telegram @${dropBooking.telegramUser.replace(/^@/, '')} dan digabung dalam 1 ongkir (Batas Waktu: 15 Menit).`
+                                            : `Ikan ini terkunci untuk akun Telegram @${dropBooking.telegramUser.replace(/^@/, '')} (Batas Waktu: 15 Menit).`}
                                     </div>
                                 </div>
                             </div>
@@ -556,7 +650,7 @@ function CheckoutContent() {
                                 onClick={handleCancelDropBooking}
                                 className={styles.dropCancelBtn}
                             >
-                                Batalkan Booking
+                                {dropBooking.isBatch && dropBooking.count > 1 ? 'Batalkan Semua' : 'Batalkan Booking'}
                             </button>
                         </div>
                     )}
@@ -573,7 +667,9 @@ function CheckoutContent() {
                                         </div>
                                         <div className="checkout-item-info">
                                             <h3>{item.name}</h3>
-                                            <p className="checkout-item-sub">Kategori {item.category}</p>
+                                            <p className="checkout-item-sub">
+                                                {item.dropNumber ? `Kode ${item.dropNumber} • ` : ''}Kategori {item.category}
+                                            </p>
                                             {item.selectedSize && (
                                                 <p className="checkout-item-size">
                                                     Varian: {item.selectedSize}

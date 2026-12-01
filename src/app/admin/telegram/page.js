@@ -178,7 +178,49 @@ function AdminTelegramContent() {
     setIsProductModalOpen(true);
   };
 
+  const lockedProductIdSet = useMemo(() => {
+    if (!selectedEvent || selectedEvent.status !== 'ACTIVE') return new Set();
+    return new Set(
+      (selectedEvent.products || [])
+        .filter((p) => Boolean(p.telegramMessageId) || Boolean(p.isSold))
+        .map((p) => p.id)
+    );
+  }, [selectedEvent]);
+
+  const postedProductMap = useMemo(() => {
+    const map = new Map();
+    if (!selectedEvent) return map;
+    for (const p of selectedEvent.products || []) {
+      if (Boolean(p.telegramMessageId) || Boolean(p.isSold)) {
+        map.set(p.id, p);
+      }
+    }
+    return map;
+  }, [selectedEvent]);
+
+  const maxPostedNumForModal = useMemo(() => {
+    if (!selectedEvent) return 0;
+    let maxNum = (Number(selectedEvent.startNumber) || 1) - 1;
+    if (selectedEvent.status !== 'ACTIVE') return maxNum;
+    for (const p of selectedEvent.products || []) {
+      if ((Boolean(p.telegramMessageId) || Boolean(p.isSold)) && p.dropNumber) {
+        const m = String(p.dropNumber).match(/(\d+)$/);
+        if (m) {
+          const num = parseInt(m[1], 10);
+          if (Number.isFinite(num) && num > maxNum) maxNum = num;
+        }
+      }
+    }
+    return maxNum;
+  }, [selectedEvent]);
+
+  const unpostedSelectedIds = useMemo(() => {
+    if (!selectedEvent || selectedEvent.status !== 'ACTIVE') return [];
+    return selectedProductIds.filter((id) => !lockedProductIdSet.has(id));
+  }, [selectedEvent, selectedProductIds, lockedProductIdSet]);
+
   const handleToggleProductInEvent = (productId) => {
+    if (lockedProductIdSet.has(productId)) return;
     setSelectedProductIds((prev) => {
       if (prev.includes(productId)) {
         return prev.filter((id) => id !== productId);
@@ -210,8 +252,11 @@ function AdminTelegramContent() {
       if (!res.ok) throw new Error(resData.error || 'Gagal menyimpan produk.');
 
       if (autoBroadcast) {
-        // 2. Langsung siarkan jika tombol Siarkan Sekarang diklik
-        await handleBroadcastEvent(selectedEvent, true);
+        if (selectedEvent.status === 'ACTIVE') {
+          await handleBroadcastAdditional(selectedEvent, true);
+        } else {
+          await handleBroadcastEvent(selectedEvent, true);
+        }
       } else {
         toast.success(`Berhasil memperbarui ${selectedProductIds.length} produk dalam event.`);
         setIsProductModalOpen(false);
@@ -221,6 +266,47 @@ function AdminTelegramContent() {
       toast.error(err.message || 'Gagal memperbarui produk event.');
     } finally {
       setSavingProducts(false);
+    }
+  };
+
+  // Siarkan Ikan Tambahan pada Event yang Sudah ACTIVE
+  const handleBroadcastAdditional = async (event, skipConfirm = false) => {
+    const unpostedCount = (event.products || []).filter(
+      (p) => !p.telegramMessageId && !p.isSold
+    ).length;
+
+    const doBroadcastAdditional = async () => {
+      try {
+        const res = await fetch('/api/admin/telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'broadcast-additional',
+            eventId: event.id,
+          }),
+        });
+
+        const resData = await res.json();
+        if (!res.ok) throw new Error(resData.error || 'Gagal menyiarkan ikan tambahan ke Telegram.');
+
+        toast.success(resData.message || 'Ikan tambahan berhasil disiarkan ke Telegram!');
+        setIsProductModalOpen(false);
+        loadData();
+      } catch (err) {
+        toast.error(err.message || 'Gagal menyiarkan ikan tambahan.');
+      }
+    };
+
+    if (skipConfirm) {
+      await doBroadcastAdditional();
+    } else {
+      confirm.open({
+        title: 'Siarkan Ikan Tambahan ke Telegram?',
+        desc: `Bot hanya akan memposting ${unpostedCount} ikan baru yang belum tayang pada sesi "${event.title}", lalu memperbarui papan Live Recap di grup. Lanjutkan?`,
+        confirmText: `Siarkan ${unpostedCount} Ikan`,
+        isDanger: false,
+        onConfirm: doBroadcastAdditional,
+      });
     }
   };
 
@@ -652,8 +738,7 @@ function AdminTelegramContent() {
                     );
                   }
 
-                  const firstCode = prods[0]?.dropNumber || `${event.prefix || 'R-'}01`;
-                  const lastCode = prods[totalProds - 1]?.dropNumber || firstCode;
+                  const unpostedCount = prods.filter((p) => !p.telegramMessageId && !p.isSold).length;
 
                   return (
                     <div
@@ -759,6 +844,16 @@ function AdminTelegramContent() {
 
                           {isLive && canManage && (
                             <>
+                              {unpostedCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleBroadcastAdditional(event)}
+                                  className={`${styles.primaryBtn} ${styles.btnSm}`}
+                                  title="Siarkan ikan tambahan yang belum diposting ke grup Telegram"
+                                >
+                                  Siarkan Tambahan ({unpostedCount})
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleBroadcastRecap(event)}
@@ -1140,7 +1235,9 @@ function AdminTelegramContent() {
                   Kelola Produk: {selectedEvent.title}
                 </h3>
                 <p className={styles.modalSubtitle}>
-                  Pilih produk dari katalog. Nomor urut ({selectedEvent.prefix || 'R-'}01, {selectedEvent.prefix || 'R-'}02, ...) akan diterapkan secara otomatis sesuai urutan checklist.
+                  {selectedEvent.status === 'ACTIVE'
+                    ? 'Sesi sedang LIVE. Produk yang sudah tayang di Telegram terkunci agar nomor urut tidak berubah; centang ikan baru di bawah lalu klik Siarkan Tambahan.'
+                    : `Pilih produk dari katalog. Nomor urut (${selectedEvent.prefix || 'R-'}01, ${selectedEvent.prefix || 'R-'}02, ...) akan diterapkan secara otomatis sesuai urutan checklist.`}
                 </p>
               </div>
               <button
@@ -1194,25 +1291,37 @@ function AdminTelegramContent() {
                     ) : (
                       poolProductsForModal.map((p, index) => {
                         const isChecked = selectedProductIds.includes(p.id);
+                        const isLockedPosted = lockedProductIdSet.has(p.id);
                         const seqIndex = selectedProductIds.indexOf(p.id);
 
                         // Hitung kode yang akan didapat jika dicentang
                         let codePreview = '-';
                         if (isChecked) {
-                          const numVal = (Number(selectedEvent.startNumber) || 1) + seqIndex;
-                          const formattedNum = selectedEvent.padZero !== false ? String(numVal).padStart(2, '0') : String(numVal);
-                          codePreview = `${selectedEvent.prefix || 'R-'}${formattedNum}`;
+                          if (selectedEvent.status === 'ACTIVE' && isLockedPosted) {
+                            codePreview = postedProductMap.get(p.id)?.dropNumber || p.dropNumber || '-';
+                          } else if (selectedEvent.status === 'ACTIVE') {
+                            const addIndex = unpostedSelectedIds.indexOf(p.id);
+                            const numVal = maxPostedNumForModal + 1 + Math.max(0, addIndex);
+                            const formattedNum = selectedEvent.padZero !== false ? String(numVal).padStart(2, '0') : String(numVal);
+                            codePreview = `${selectedEvent.prefix || 'R-'}${formattedNum}`;
+                          } else {
+                            const numVal = (Number(selectedEvent.startNumber) || 1) + seqIndex;
+                            const formattedNum = selectedEvent.padZero !== false ? String(numVal).padStart(2, '0') : String(numVal);
+                            codePreview = `${selectedEvent.prefix || 'R-'}${formattedNum}`;
+                          }
                         }
 
                         return (
                           <tr
                             key={p.id}
-                            className={`${isChecked ? styles.checkRowSelected : ''} ${styles.tableRowPointer}`}
+                            className={`${isChecked ? styles.checkRowSelected : ''} ${isLockedPosted ? '' : styles.tableRowPointer}`}
                             onClick={() => handleToggleProductInEvent(p.id)}
                           >
                             <td className={styles.checkboxTd} onClick={(e) => e.stopPropagation()}>
                               <AdminCheckbox
                                 checked={isChecked}
+                                disabled={isLockedPosted}
+                                title={isLockedPosted ? 'Ikan sudah tayang di Telegram' : undefined}
                                 onChange={() => handleToggleProductInEvent(p.id)}
                                 ariaLabel={`Pilih ${p.name}`}
                               />
@@ -1228,7 +1337,14 @@ function AdminTelegramContent() {
                                     className={styles.previewImageCover}
                                   />
                                 </div>
-                                <span className={styles.productCheckName}>{p.name}</span>
+                                <div className={styles.productMiniInfo}>
+                                  <span className={styles.productCheckName}>{p.name}</span>
+                                  {isLockedPosted && (
+                                    <span className={`${styles.badge} ${p.isSold ? styles.badgeDanger : styles.badgeSuccess}`}>
+                                      {p.isSold ? 'Terjual' : 'Sudah Tayang'}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </td>
                             <td className={styles.cellMuted}>
@@ -1278,6 +1394,19 @@ function AdminTelegramContent() {
                   disabled={savingProducts || selectedProductIds.length === 0}
                 >
                   Simpan & Siarkan Sekarang
+                </button>
+              )}
+
+              {selectedEvent.status === 'ACTIVE' && (
+                <button
+                  type="button"
+                  className={styles.primaryBtn}
+                  onClick={() => handleSaveProductsInEvent(true)}
+                  disabled={savingProducts || unpostedSelectedIds.length === 0}
+                >
+                  {savingProducts
+                    ? 'Menyiarkan...'
+                    : `Simpan & Siarkan Tambahan (${unpostedSelectedIds.length})`}
                 </button>
               )}
             </div>
