@@ -3,23 +3,50 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@/context/ToastContext';
 import { compressImage } from '@/lib/clientImageCompressor';
+import { getTikTokAccountAvatar } from '@/lib/tiktokLive';
+import { getTikTokLiveTheme } from '@/lib/tiktokLiveThemes';
+import ThemePresetPicker from './ThemePresetPicker';
 import styles from './tiktokLive.module.css';
 
-export default function AccountsModal({ accounts = [], teamUsers = [], onClose, onSaved }) {
+export default function AccountsModal({
+  accounts = [],
+  teamUsers = [],
+  initialEditAccountId = null,
+  onClose,
+  onSaved,
+}) {
   const { toast } = useToast();
   const fileInputRef = useRef(null);
 
-  const [viewMode, setViewMode] = useState('list'); // 'list' | 'edit' | 'create'
+  const initialEditAccount = useMemo(
+    () => (initialEditAccountId ? accounts.find((a) => a.id === initialEditAccountId) || null : null),
+    [accounts, initialEditAccountId],
+  );
+
+  const [viewMode, setViewMode] = useState(() => (initialEditAccount ? 'edit' : 'list')); // 'list' | 'edit' | 'create'
   const [fetchedTeamUsers, setFetchedTeamUsers] = useState([]);
 
-  const [formDraft, setFormDraft] = useState({
-    id: '',
-    name: '',
-    handle: '',
-    avatar: '',
-    hostUserId: '',
-    isActive: true,
-  });
+  const [formDraft, setFormDraft] = useState(() =>
+    initialEditAccount
+      ? {
+          id: initialEditAccount.id,
+          name: initialEditAccount.name || '',
+          handle: initialEditAccount.handle || '',
+          avatar: initialEditAccount.avatar || '',
+          themePreset: initialEditAccount.themePreset || '',
+          hostUserId: initialEditAccount.hostUserId || initialEditAccount.hostUser?.id || '',
+          isActive: initialEditAccount.isActive ?? true,
+        }
+      : {
+          id: '',
+          name: '',
+          handle: '',
+          avatar: '',
+          themePreset: '',
+          hostUserId: '',
+          isActive: true,
+        },
+  );
 
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -47,6 +74,13 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
     return fetchedTeamUsers;
   }, [teamUsers, fetchedTeamUsers]);
 
+  const selectedHostUser = useMemo(
+    () => availableTeamUsers.find((u) => u.id === formDraft.hostUserId) || null,
+    [availableTeamUsers, formDraft.hostUserId],
+  );
+
+  const effectivePreviewAvatar = selectedHostUser?.avatarUrl || formDraft.avatar;
+
   const activeAccountCount = useMemo(
     () => accounts.filter((a) => a.isActive).length,
     [accounts]
@@ -58,6 +92,7 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
       name: '',
       handle: '',
       avatar: '',
+      themePreset: '',
       hostUserId: '',
       isActive: true,
     });
@@ -70,6 +105,7 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
       name: acc.name || '',
       handle: acc.handle || '',
       avatar: acc.avatar || '',
+      themePreset: acc.themePreset || '',
       hostUserId: acc.hostUserId || acc.hostUser?.id || '',
       isActive: acc.isActive ?? true,
     });
@@ -134,6 +170,7 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
             name: cleanName,
             handle: rawHandle,
             avatar: formDraft.avatar || null,
+            themePreset: formDraft.themePreset || null,
             hostUserId: formDraft.hostUserId || null,
           }),
         });
@@ -149,6 +186,7 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
             name: cleanName,
             handle: rawHandle,
             avatar: formDraft.avatar || null,
+            themePreset: formDraft.themePreset || null,
             hostUserId: formDraft.hostUserId || null,
             isActive: formDraft.isActive,
           }),
@@ -229,13 +267,23 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
               ) : (
                 accounts.map((acc) => {
                   const hostLabel = acc.hostUser?.name || acc.hostName;
+                  const accTheme = getTikTokLiveTheme(acc.themePreset);
+                  const accAvatar = getTikTokAccountAvatar(acc);
                   return (
-                    <div key={acc.id} className={styles.accountCard}>
+                    <div
+                      key={acc.id}
+                      className={styles.accountCard}
+                      data-live-theme={accTheme?.key || undefined}
+                    >
                       <div className={styles.accountCardLeft}>
-                        <div className={styles.accountAvatarWrap}>
-                          {acc.avatar ? (
+                        <div
+                          className={`${styles.accountAvatarWrap} ${
+                            accTheme ? styles.accountAvatarThemed : ''
+                          }`}
+                        >
+                          {accAvatar ? (
                             <img
-                              src={acc.avatar}
+                              src={accAvatar}
                               alt={acc.name}
                               className={styles.accountAvatarImg}
                             />
@@ -252,30 +300,43 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
                             <span className={styles.accountCardHandle}>{acc.handle}</span>
                           </div>
 
-                          {hostLabel ? (
-                            <span className={styles.accountHostBadge}>
-                              <svg
-                                width="12"
-                                height="12"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
+                          <div className={styles.accountBadgeRow}>
+                            {hostLabel ? (
+                              <span className={styles.accountHostBadge}>
+                                <svg
+                                  width="12"
+                                  height="12"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2.2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                  <circle cx="12" cy="7" r="4" />
+                                </svg>
+                                Host: {hostLabel}
+                              </span>
+                            ) : (
+                              <span
+                                className={`${styles.accountHostBadge} ${styles.accountHostBadgeUnassigned}`}
                               >
-                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                                <circle cx="12" cy="7" r="4" />
-                              </svg>
-                              Host: {hostLabel}
-                            </span>
-                          ) : (
-                            <span
-                              className={`${styles.accountHostBadge} ${styles.accountHostBadgeUnassigned}`}
-                            >
-                              Host: Belum Ditugaskan
-                            </span>
-                          )}
+                                Host: Belum Ditugaskan
+                              </span>
+                            )}
+
+                            {accTheme && (
+                              <span className={styles.accountThemeBadge}>
+                                <span
+                                  className={styles.themeDot}
+                                  data-theme-swatch={accTheme.key}
+                                  aria-hidden="true"
+                                />
+                                {accTheme.name}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -311,7 +372,6 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
               className={styles.formBackBtn}
               onClick={() => {
                 setViewMode('list');
-                setEditingId(null);
               }}
             >
               <svg
@@ -333,8 +393,8 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
             {/* Avatar Section */}
             <div className={styles.avatarUploadSection}>
               <div className={styles.avatarUploadPreview}>
-                {formDraft.avatar ? (
-                  <img src={formDraft.avatar} alt="Foto Profil Akun" />
+                {effectivePreviewAvatar ? (
+                  <img src={effectivePreviewAvatar} alt="Foto Profil Akun" />
                 ) : (
                   <div className={styles.accountAvatarFallback}>
                     {formDraft.name ? formDraft.name.charAt(0).toUpperCase() : 'T'}
@@ -371,7 +431,9 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
                   )}
                 </div>
                 <span className={styles.fieldHint}>
-                  Foto profil akun TikTok (JPG, PNG, WebP maks. 5MB)
+                  {selectedHostUser?.avatarUrl
+                    ? `Mengikuti foto profil Host (${selectedHostUser.name}). Foto unggahan dipakai sebagai cadangan.`
+                    : 'Foto profil akun TikTok (JPG, PNG, WebP maks. 5MB)'}
                 </span>
               </div>
             </div>
@@ -431,6 +493,14 @@ export default function AccountsModal({ accounts = [], teamUsers = [], onClose, 
                 Pilih user tim yang bertugas live streaming di akun ini. Host dapat disesuaikan sewaktu-waktu saat pergantian shift.
               </p>
             </div>
+
+            {/* Theme Preset Selection */}
+            <ThemePresetPicker
+              value={formDraft.themePreset}
+              onChange={(themePreset) => setFormDraft((d) => ({ ...d, themePreset }))}
+              accountName={formDraft.name}
+              accountHandle={formDraft.handle}
+            />
 
             {/* Status Switch */}
             <div className={styles.field}>

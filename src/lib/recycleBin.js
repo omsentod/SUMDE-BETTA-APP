@@ -70,14 +70,30 @@ export async function restoreRecycleItem(id) {
 
   switch (entityType) {
     case 'EVENT': {
-      const payload = cleanRecordData(data, []);
+      const payload = cleanRecordData(data, ['tiktokAccount']);
       // Pastikan parse tanggal ISO jika ada
       if (payload.startDate) payload.startDate = new Date(payload.startDate);
       if (payload.endDate) payload.endDate = new Date(payload.endDate);
       if (payload.createdAt) payload.createdAt = new Date(payload.createdAt);
       if (payload.updatedAt) payload.updatedAt = new Date(payload.updatedAt);
 
+      if (payload.tiktokAccountId) {
+        const acc = await prisma.tikTokAccount.findUnique({ where: { id: payload.tiktokAccountId } });
+        if (!acc) payload.tiktokAccountId = null;
+      }
+
       await prisma.promoEvent.create({ data: payload });
+      break;
+    }
+
+    case 'HOME_POPUP': {
+      const payload = cleanRecordData(data, []);
+      if (payload.startDate) payload.startDate = new Date(payload.startDate);
+      if (payload.endDate) payload.endDate = new Date(payload.endDate);
+      if (payload.createdAt) payload.createdAt = new Date(payload.createdAt);
+      if (payload.updatedAt) payload.updatedAt = new Date(payload.updatedAt);
+
+      await prisma.homePopup.create({ data: payload });
       break;
     }
 

@@ -641,33 +641,127 @@ export async function DELETE(request) {
     const productId = searchParams.get('productId');
 
     if (eventId) {
-      const existing = await prisma.telegramBroadcastEvent.findUnique({ where: { id: eventId } });
+      const existing = await prisma.telegramBroadcastEvent.findUnique({
+        where: { id: eventId },
+        include: {
+          products: {
+            select: {
+              id: true,
+              isSold: true,
+              telegramChatId: true,
+              telegramMessageId: true,
+            },
+          },
+        },
+      });
 
-      if (existing) {
-        const { moveToRecycleBin } = await import('@/lib/recycleBin');
-        await moveToRecycleBin({
-          entityType: 'TELEGRAM_EVENT',
-          entityId: eventId,
-          name: existing.title,
-          summary: `Sesi Telegram • Prefix: ${existing.prefix} • ${existing.totalItems || 0} item`,
-          data: existing,
-          deletedBy: session?.name || session?.email || 'Admin',
-        });
+      if (!existing) {
+        return NextResponse.json({ error: 'Event tidak ditemukan.' }, { status: 404 });
       }
 
-      // Lepaskan semua produk yang terhubung ke event ini
-      await prisma.product.updateMany({
-        where: { broadcastEventId: eventId },
-        data: { broadcastEventId: null },
+      // Kumpulkan seluruh ID pesan Telegram milik sesi broadcast ini untuk dihapus dari grup/channel
+      const messagesToDelete = new Map();
+      const registerMessage = (chatId, messageId) => {
+        if (!chatId || !messageId) return;
+        messagesToDelete.set(`${chatId}:${messageId}`, {
+          chatId: String(chatId),
+          messageId: Number(messageId),
+        });
+      };
+
+      registerMessage(existing.chatId, existing.headerMessageId);
+      registerMessage(existing.chatId, existing.recapMessageId);
+      for (const prod of existing.products || []) {
+        registerMessage(prod.telegramChatId || existing.chatId, prod.telegramMessageId);
+      }
+
+      let tgDeleted = 0;
+      let tgFailed = 0;
+
+      if (messagesToDelete.size > 0 && isTelegramConfigured()) {
+        const targets = Array.from(messagesToDelete.values());
+        for (let i = 0; i < targets.length; i++) {
+          const { chatId, messageId } = targets[i];
+          try {
+            await callTelegramApi('deleteMessage', {
+              chat_id: chatId,
+              message_id: messageId,
+            });
+            tgDeleted++;
+          } catch (tgErr) {
+            tgFailed++;
+            console.warn(`Gagal hapus pesan Telegram (${chatId}/${messageId}):`, tgErr.message);
+          }
+
+          if (i < targets.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 40));
+          }
+        }
+      }
+
+      const eventSnapshot = { ...existing };
+      delete eventSnapshot.products;
+      const { moveToRecycleBin } = await import('@/lib/recycleBin');
+      await moveToRecycleBin({
+        entityType: 'TELEGRAM_EVENT',
+        entityId: eventId,
+        name: existing.title,
+        summary: `Sesi Telegram • Prefix: ${existing.prefix} • ${existing.totalItems || 0} item`,
+        data: {
+          ...eventSnapshot,
+          headerMessageId: null,
+          recapMessageId: null,
+        },
+        deletedBy: session?.name || session?.email || 'Admin',
       });
 
-      await prisma.telegramBroadcastEvent.delete({
-        where: { id: eventId },
-      });
+      await prisma.$transaction([
+        // Lepas produk yang belum terjual dan nonaktifkan status drop aktifnya
+        prisma.product.updateMany({
+          where: { broadcastEventId: eventId, isSold: false },
+          data: {
+            broadcastEventId: null,
+            isDailyDrop: false,
+            dropExpiresAt: null,
+            telegramMessageId: null,
+            telegramChatId: null,
+            bookedBy: null,
+            bookedTelegramId: null,
+            bookedUntil: null,
+          },
+        }),
+        // Produk yang sudah terjual tetap jaga status sold-nya, cukup lepas dari event
+        prisma.product.updateMany({
+          where: { broadcastEventId: eventId, isSold: true },
+          data: {
+            broadcastEventId: null,
+            telegramMessageId: null,
+            telegramChatId: null,
+          },
+        }),
+        prisma.telegramBroadcastEvent.delete({
+          where: { id: eventId },
+        }),
+      ]);
+
+      let message = 'Event broadcast dipindahkan ke Recycle Bin.';
+      if (messagesToDelete.size > 0) {
+        if (!isTelegramConfigured()) {
+          message = 'Event dipindahkan ke Recycle Bin (bot Telegram belum dikonfigurasi untuk menghapus pesan grup).';
+        } else if (tgFailed === 0) {
+          message = `Event dipindahkan ke Recycle Bin dan ${tgDeleted} pesan di Telegram berhasil dihapus.`;
+        } else if (tgDeleted > 0) {
+          message = `Event dipindahkan ke Recycle Bin. ${tgDeleted} pesan Telegram dihapus, ${tgFailed} gagal (kemungkinan sudah terhapus atau melewati batas waktu hapus 48 jam Telegram).`;
+        } else {
+          message = 'Event dipindahkan ke Recycle Bin, namun pesan di Telegram gagal dihapus otomatis (kemungkinan melewati batas waktu hapus 48 jam atau bot bukan admin grup).';
+        }
+      }
 
       return NextResponse.json({
         success: true,
-        message: 'Event broadcast dipindahkan ke Recycle Bin.',
+        message,
+        tgDeleted,
+        tgFailed,
       });
     }
 

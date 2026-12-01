@@ -4,11 +4,11 @@ import { requirePermission } from '@/lib/permissions';
 import { normalizeWhatsAppNumber, normalizeTikTokUsername } from '@/lib/tiktokLive';
 
 const BASKET_INCLUDE = {
-  tiktokAccount: { select: { id: true, name: true, handle: true, avatar: true, hostName: true } },
+  tiktokAccount: { select: { id: true, name: true, handle: true, avatar: true, themePreset: true, hostName: true } },
   items: {
     orderBy: { createdAt: 'asc' },
     include: {
-      tiktokAccount: { select: { id: true, name: true, handle: true, avatar: true } },
+      tiktokAccount: { select: { id: true, name: true, handle: true, avatar: true, themePreset: true } },
       product: { select: { id: true, name: true, image: true } },
     },
   },

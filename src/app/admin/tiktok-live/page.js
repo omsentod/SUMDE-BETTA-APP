@@ -16,8 +16,10 @@ import {
   buildBuyerCheckoutMessage,
   buildBuyerWhatsAppUrl,
   getLiveItemImage,
+  getTikTokAccountAvatar,
   LIVE_ITEM_PLACEHOLDER_IMAGE,
 } from '@/lib/tiktokLive';
+import { getTikTokLiveTheme } from '@/lib/tiktokLiveThemes';
 import styles from './tiktokLive.module.css';
 
 const STORAGE_ACCOUNT_KEY = 'sumde_tiktok_live_account_id';
@@ -234,7 +236,6 @@ export default function AdminTikTokLivePage() {
   const [baskets, setBaskets] = useState([]);
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
   // Persisted Akun TikTok untuk form input deal (tidak reset saat submit)
   const [selectedAccountId, setSelectedAccountId] = useState('');
@@ -263,7 +264,7 @@ export default function AdminTikTokLivePage() {
   // Modals
   const [dealModalState, setDealModalState] = useState({ open: false, initialUsername: '' });
   const [editingBasket, setEditingBasket] = useState(null);
-  const [showAccountsModal, setShowAccountsModal] = useState(false);
+  const [accountsModalState, setAccountsModalState] = useState({ open: false, editAccountId: null });
   const [confirmState, setConfirmState] = useState(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [waModal, setWaModal] = useState({
@@ -293,8 +294,7 @@ export default function AdminTikTokLivePage() {
     }
   }, []);
 
-  const loadData = useCallback(async (withSpinner = false) => {
-    if (withSpinner) setRefreshing(true);
+  const loadData = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/tiktok-live', { cache: 'no-store' });
       const data = await res.json();
@@ -321,7 +321,6 @@ export default function AdminTikTokLivePage() {
       toastRef.current.error(err.message || 'Gagal memuat data');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -329,10 +328,10 @@ export default function AdminTikTokLivePage() {
     if (authLoading || !currentUser || !canView) return;
     let active = true;
     const timer = setTimeout(() => {
-      if (active) loadData(false);
+      if (active) loadData();
     }, 0);
     const poll = setInterval(() => {
-      if (active) loadData(false);
+      if (active) loadData();
     }, 30000);
     return () => {
       active = false;
@@ -379,29 +378,38 @@ export default function AdminTikTokLivePage() {
     });
   }, [baskets, dateFilter, customStartDate, customEndDate]);
 
+  const accountAndDateFilteredBaskets = useMemo(() => {
+    if (accountFilter === 'ALL') return dateFilteredBaskets;
+    return dateFilteredBaskets.filter((b) => {
+      const matchesBasketAccount = b.tiktokAccountId === accountFilter;
+      const matchesItemAccount = (b.items || []).some((it) => it.tiktokAccount?.id === accountFilter);
+      return matchesBasketAccount || matchesItemAccount;
+    });
+  }, [dateFilteredBaskets, accountFilter]);
+
   const tabCounts = useMemo(() => {
-    const counts = { ALL: dateFilteredBaskets.length, OPEN: 0, PENDING: 0, PAID: 0 };
-    for (const b of dateFilteredBaskets) {
+    const counts = { ALL: accountAndDateFilteredBaskets.length, OPEN: 0, PENDING: 0, PAID: 0 };
+    for (const b of accountAndDateFilteredBaskets) {
       const eff = getEffectiveStatus(b);
       if (eff === 'OPEN') counts.OPEN += 1;
       else if (eff === 'PENDING') counts.PENDING += 1;
       else if (['PAID', 'PROCESSING', 'SHIPPED', 'COMPLETED'].includes(eff)) counts.PAID += 1;
     }
     return counts;
-  }, [dateFilteredBaskets]);
+  }, [accountAndDateFilteredBaskets]);
 
   const waCounts = useMemo(() => {
     let unsent = 0;
     let sent = 0;
-    for (const b of dateFilteredBaskets) {
+    for (const b of accountAndDateFilteredBaskets) {
       if (b.waSentAt) {
         sent += 1;
       } else {
         unsent += 1;
       }
     }
-    return { unsent, sent, total: dateFilteredBaskets.length };
-  }, [dateFilteredBaskets]);
+    return { unsent, sent, total: accountAndDateFilteredBaskets.length };
+  }, [accountAndDateFilteredBaskets]);
 
   const waFilterOptions = useMemo(
     () => [
@@ -542,17 +550,12 @@ export default function AdminTikTokLivePage() {
 
   const filteredBaskets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase().replace(/^@+/, '');
-    return dateFilteredBaskets.filter((b) => {
+    return accountAndDateFilteredBaskets.filter((b) => {
       const eff = getEffectiveStatus(b);
       if (statusFilter === 'OPEN' && eff !== 'OPEN') return false;
       if (statusFilter === 'PENDING' && eff !== 'PENDING') return false;
       if (statusFilter === 'PAID' && !['PAID', 'PROCESSING', 'SHIPPED', 'COMPLETED'].includes(eff)) {
         return false;
-      }
-      if (accountFilter !== 'ALL') {
-        const matchesBasketAccount = b.tiktokAccountId === accountFilter;
-        const matchesItemAccount = (b.items || []).some((it) => it.tiktokAccount?.id === accountFilter);
-        if (!matchesBasketAccount && !matchesItemAccount) return false;
       }
       if (waFilter === 'UNSENT') {
         if (b.waSentAt) return false;
@@ -569,7 +572,7 @@ export default function AdminTikTokLivePage() {
       }
       return true;
     });
-  }, [dateFilteredBaskets, statusFilter, accountFilter, waFilter, searchQuery]);
+  }, [accountAndDateFilteredBaskets, statusFilter, waFilter, searchQuery]);
 
   const handleCopyBuyerLink = async (basket) => {
     if (!basket?.claimToken) {
@@ -842,14 +845,56 @@ export default function AdminTikTokLivePage() {
       { value: 'ALL', label: 'Semua Akun TikTok' },
       ...accounts.map((acc) => {
         const hostInfo = acc.hostUser?.name || acc.hostName;
+        const themeObj = getTikTokLiveTheme(acc.themePreset);
+        const handleWithHost = hostInfo ? `${acc.handle} • Host: ${hostInfo}` : acc.handle;
         return {
           value: acc.id,
           label: acc.name,
-          sublabel: hostInfo ? `${acc.handle} • Host: ${hostInfo}` : acc.handle,
+          sublabel: themeObj ? `${handleWithHost} • ${themeObj.name}` : handleWithHost,
+          themePreset: themeObj?.key || null,
         };
       }),
     ],
     [accounts],
+  );
+
+  const filteredAccount = useMemo(
+    () => (accountFilter !== 'ALL' ? accounts.find((a) => a.id === accountFilter) || null : null),
+    [accounts, accountFilter],
+  );
+
+  const activeAccountTheme = useMemo(
+    () => getTikTokLiveTheme(filteredAccount?.themePreset),
+    [filteredAccount],
+  );
+
+  const defaultTitleRef = useRef(null);
+
+  useEffect(() => {
+    if (defaultTitleRef.current === null) {
+      defaultTitleRef.current = document.title || 'SUMDE BETTA | Koleksi Akuatik Eksklusif';
+    }
+    document.title = filteredAccount
+      ? `${filteredAccount.name} — TikTok Live | SUMDE BETTA`
+      : 'TikTok Live | SUMDE BETTA';
+  }, [filteredAccount]);
+
+  useEffect(() => {
+    return () => {
+      if (defaultTitleRef.current) {
+        document.title = defaultTitleRef.current;
+      }
+    };
+  }, []);
+
+  const handleAccountFilterChange = useCallback(
+    (nextVal) => {
+      setAccountFilter(nextVal);
+      if (nextVal && nextVal !== 'ALL') {
+        handlePersistAccount(nextVal);
+      }
+    },
+    [handlePersistAccount],
   );
 
   const emptyCopy = getEmptyCopy(
@@ -1104,11 +1149,40 @@ export default function AdminTikTokLivePage() {
   };
 
   return (
-    <div className={styles.page}>
+    <div
+      className={`${styles.page} ${activeAccountTheme ? styles.pageThemed : ''}`}
+      data-live-theme={activeAccountTheme?.key || undefined}
+    >
       {/* Header */}
       <div className={styles.header}>
         <div className={styles.headerText}>
-          <h1 className={styles.title}>TikTok Live</h1>
+          <div className={styles.headerTitleRow}>
+            <h1 className={styles.title}>TikTok Live</h1>
+            {filteredAccount && (
+              <div
+                className={`${styles.activeAccountHeaderBadge} ${
+                  activeAccountTheme ? styles.activeAccountHeaderBadgeThemed : ''
+                }`}
+              >
+                <div className={styles.activeAccountAvatar}>
+                  {getTikTokAccountAvatar(filteredAccount) ? (
+                    <img
+                      src={getTikTokAccountAvatar(filteredAccount)}
+                      alt={filteredAccount.name}
+                    />
+                  ) : (
+                    <span>
+                      {filteredAccount.name ? filteredAccount.name.charAt(0).toUpperCase() : 'T'}
+                    </span>
+                  )}
+                </div>
+                <div className={styles.activeAccountMeta}>
+                  <span className={styles.activeAccountName}>{filteredAccount.name}</span>
+                  <span className={styles.activeAccountHandle}>{filteredAccount.handle}</span>
+                </div>
+              </div>
+            )}
+          </div>
           <p className={styles.subtitle}>
             Catat deal pembeli per username. Setiap pemenang otomatis punya 1 link klaim unik untuk semua ikannya agar aman dan cukup bayar 1x ongkir.
           </p>
@@ -1118,17 +1192,9 @@ export default function AdminTikTokLivePage() {
           <button
             type="button"
             className={styles.btnOutline}
-            onClick={() => setShowAccountsModal(true)}
+            onClick={() => setAccountsModalState({ open: true, editAccountId: null })}
           >
             Kelola Akun ({accounts.length})
-          </button>
-          <button
-            type="button"
-            className={styles.btnOutline}
-            onClick={() => loadData(true)}
-            disabled={refreshing}
-          >
-            {refreshing ? 'Menyegarkan...' : 'Segarkan'}
           </button>
           <button
             type="button"
@@ -1259,7 +1325,7 @@ export default function AdminTikTokLivePage() {
         </div>
 
         {/* Sebelah kanan: tombol filter-filter dengan ikon */}
-        <div className={styles.tabRow}>
+        <div className={`${styles.tabRow} ${dateFilter === 'CUSTOM' ? styles.tabRowCustomDate : ''}`}>
           {/* Status Filter Dropdown */}
           <div className={styles.filterSelectWrap}>
             <LiveSelect
@@ -1324,12 +1390,14 @@ export default function AdminTikTokLivePage() {
           <div className={styles.filterSelectWrap}>
             <LiveSelect
               value={accountFilter}
-              onChange={setAccountFilter}
+              onChange={handleAccountFilterChange}
               options={accountFilterOptions}
               placeholder="Semua Akun TikTok"
               size="sm"
               ariaLabel="Filter akun TikTok"
               leadingIcon={iconChannel}
+              isActive={accountFilter !== 'ALL'}
+              themePreset={activeAccountTheme?.key || null}
             />
           </div>
 
@@ -1503,8 +1571,21 @@ export default function AdminTikTokLivePage() {
                                   );
                                 }
                                 if (bAccounts.length === 1) {
+                                  const chipTheme = getTikTokLiveTheme(bAccounts[0].themePreset);
                                   return (
-                                    <span className={styles.mobileAccountChip}>
+                                    <span
+                                      className={`${styles.mobileAccountChip} ${
+                                        chipTheme ? styles.mobileAccountChipThemed : ''
+                                      }`}
+                                      data-live-theme={chipTheme?.key || undefined}
+                                    >
+                                      {chipTheme && (
+                                        <span
+                                          className={styles.themeDot}
+                                          data-theme-swatch={chipTheme.key}
+                                          aria-hidden="true"
+                                        />
+                                      )}
                                       {bAccounts[0].handle || bAccounts[0].name}
                                     </span>
                                   );
@@ -1614,9 +1695,24 @@ export default function AdminTikTokLivePage() {
                               );
                             }
                             if (accounts.length === 1) {
+                              const chipTheme = getTikTokLiveTheme(accounts[0].themePreset);
                               return (
                                 <div className={styles.accountCol}>
-                                  <span className={styles.accountChip}>{accounts[0].name}</span>
+                                  <span
+                                    className={`${styles.accountChip} ${
+                                      chipTheme ? styles.accountChipThemed : ''
+                                    }`}
+                                    data-live-theme={chipTheme?.key || undefined}
+                                  >
+                                    {chipTheme && (
+                                      <span
+                                        className={styles.themeDot}
+                                        data-theme-swatch={chipTheme.key}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    {accounts[0].name}
+                                  </span>
                                   {accounts[0].hostName ? (
                                     <span className={styles.accountHostSub}>Host: {accounts[0].hostName}</span>
                                   ) : (
@@ -1864,11 +1960,12 @@ export default function AdminTikTokLivePage() {
       )}
 
       {/* Manage TikTok Accounts Modal */}
-      {showAccountsModal && (
+      {accountsModalState.open && (
         <AccountsModal
           accounts={accounts}
           teamUsers={teamUsers}
-          onClose={() => setShowAccountsModal(false)}
+          initialEditAccountId={accountsModalState.editAccountId}
+          onClose={() => setAccountsModalState({ open: false, editAccountId: null })}
           onSaved={() => loadData(false)}
         />
       )}

@@ -22,7 +22,8 @@ const isFreshPrisma = existingPrisma &&
   existingPrisma._runtimeDataModel?.models?.TikTokLiveBasket?.fields?.some((f) => f.name === 'whatsappNumber') &&
   existingPrisma._runtimeDataModel?.models?.TikTokLiveBasket?.fields?.some((f) => f.name === 'waSentAt') &&
   existingPrisma._runtimeDataModel?.models?.TikTokAccount?.fields?.some((f) => f.name === 'avatar') &&
-  existingPrisma._runtimeDataModel?.models?.TikTokAccount?.fields?.some((f) => f.name === 'hostUserId');
+  existingPrisma._runtimeDataModel?.models?.TikTokAccount?.fields?.some((f) => f.name === 'hostUserId') &&
+  existingPrisma._runtimeDataModel?.models?.TikTokAccount?.fields?.some((f) => f.name === 'themePreset');
 
 const prisma = isFreshPrisma ? existingPrisma : new PrismaClient({
   log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],

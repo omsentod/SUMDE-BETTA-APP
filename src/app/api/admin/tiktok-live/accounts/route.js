@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
 import { normalizeTikTokHandle } from '@/lib/tiktokLive';
+import { normalizeTikTokLiveTheme } from '@/lib/tiktokLiveThemes';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,15 +45,19 @@ export async function POST(request) {
   try {
     await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
 
-    const { name, handle, avatar, hostUserId } = await request.json();
+    const { name, handle, avatar, hostUserId, themePreset } = await request.json();
     const cleanName = String(name || '').trim().slice(0, 80);
     const cleanHandle = normalizeTikTokHandle(handle);
+    const normTheme = normalizeTikTokLiveTheme(themePreset);
 
     if (!cleanName) {
       return NextResponse.json({ error: 'Nama akun wajib diisi.' }, { status: 400 });
     }
     if (!cleanHandle) {
       return NextResponse.json({ error: 'Handle TikTok tidak valid (contoh: @sumdebetta.live).' }, { status: 400 });
+    }
+    if (!normTheme.ok) {
+      return NextResponse.json({ error: normTheme.error }, { status: 400 });
     }
 
     const exists = await prisma.tikTokAccount.findUnique({ where: { handle: cleanHandle } });
@@ -79,6 +84,7 @@ export async function POST(request) {
         name: cleanName,
         handle: cleanHandle,
         avatar: avatar ? String(avatar).trim().slice(0, 500) : null,
+        themePreset: normTheme.value,
         hostUserId: resolvedHostUserId,
         hostName,
         orderIndex: count,
@@ -101,7 +107,7 @@ export async function PUT(request) {
   try {
     await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
 
-    const { id, name, handle, isActive, avatar, hostUserId } = await request.json();
+    const { id, name, handle, isActive, avatar, hostUserId, themePreset } = await request.json();
     if (!id) {
       return NextResponse.json({ error: 'ID akun wajib diisi.' }, { status: 400 });
     }
@@ -137,6 +143,13 @@ export async function PUT(request) {
     }
     if (avatar !== undefined) {
       data.avatar = avatar ? String(avatar).trim().slice(0, 500) : null;
+    }
+    if (themePreset !== undefined) {
+      const normTheme = normalizeTikTokLiveTheme(themePreset);
+      if (!normTheme.ok) {
+        return NextResponse.json({ error: normTheme.error }, { status: 400 });
+      }
+      data.themePreset = normTheme.value;
     }
     if (hostUserId !== undefined) {
       if (!hostUserId) {

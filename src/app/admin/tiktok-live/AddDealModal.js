@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@/context/ToastContext';
 import { compressImage } from '@/lib/clientImageCompressor';
 import { formatWhatsAppDisplay } from '@/lib/tiktokLive';
+import { getTikTokLiveTheme } from '@/lib/tiktokLiveThemes';
 import LiveSelect from './LiveSelect';
 import UsernameAutocomplete from './UsernameAutocomplete';
 import styles from './tiktokLive.module.css';
@@ -56,8 +57,19 @@ export default function AddDealModal({
         value: acc.id,
         label: acc.name,
         sublabel: acc.handle,
+        themePreset: acc.themePreset || null,
       })),
     [selectableAccounts],
+  );
+
+  const selectedAccount = useMemo(
+    () => accounts.find((a) => a.id === selectedAccountId) || null,
+    [accounts, selectedAccountId],
+  );
+
+  const activeAccountTheme = useMemo(
+    () => getTikTokLiveTheme(selectedAccount?.themePreset),
+    [selectedAccount],
   );
 
   const productOptions = useMemo(
@@ -285,10 +297,28 @@ export default function AddDealModal({
 
   return (
     <div className={styles.modalBackdrop} onClick={onClose}>
-      <div className={styles.modalCardWide} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`${styles.modalCardWide} ${activeAccountTheme ? styles.modalCardThemed : ''}`}
+        data-live-theme={activeAccountTheme?.key || undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className={styles.modalHead}>
           <div className={styles.modalHeadText}>
-            <h2 className={styles.modalTitle}>Input Deal Live TikTok</h2>
+            <div className={styles.modalTitleRow}>
+              <h2 className={styles.modalTitle}>Input Deal Live TikTok</h2>
+              {selectedAccount && (
+                <span className={styles.modalAccountPill}>
+                  {activeAccountTheme && (
+                    <span
+                      className={styles.themeDot}
+                      data-theme-swatch={activeAccountTheme.key}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{selectedAccount.name}</span>
+                </span>
+              )}
+            </div>
             <p className={styles.cardDesc}>Catat ikan deal untuk pembeli live. Akun TikTok tidak akan reset saat simpan.</p>
           </div>
           <button type="button" className={styles.btnGhost} onClick={onClose}>
@@ -315,6 +345,8 @@ export default function AddDealModal({
                 options={accountOptions}
                 placeholder="Pilih Akun TikTok Live"
                 ariaLabel="Pilih Akun TikTok Live"
+                isActive={Boolean(activeAccountTheme)}
+                themePreset={activeAccountTheme?.key || null}
               />
               <p className={styles.fieldHint}>Tetap tersimpan setelah simpan deal.</p>
             </div>

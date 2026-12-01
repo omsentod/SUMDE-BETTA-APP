@@ -20,6 +20,14 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+}
+
+.headerTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .title {
@@ -396,8 +404,9 @@
 .controlBar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 14px;
@@ -408,9 +417,16 @@
 .filterGroup {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  flex-wrap: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tabRowCustomDate {
   flex-wrap: wrap;
-  flex: 0 0 auto;
 }
 
 .tabBtn {
@@ -517,8 +533,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 240px;
-  min-width: 200px;
+  flex: 1 1 180px;
+  min-width: 140px;
+  max-width: 280px;
 }
 
 .searchIcon {
@@ -549,9 +566,9 @@
 }
 
 .filterSelectWrap {
-  min-width: 175px;
-  max-width: 250px;
-  flex: 1 1 175px;
+  min-width: 115px;
+  max-width: 185px;
+  flex: 0 1 160px;
 }
 
 /* ── Custom Date Range Picker ── */
@@ -759,6 +776,7 @@
 
 .customSelectTrigger {
   width: 100%;
+  min-width: 0;
   min-height: 42px;
   padding: 6px 12px 6px 14px;
   border-radius: 10px;
@@ -773,13 +791,19 @@
   gap: 10px;
   cursor: pointer;
   text-align: left;
+  overflow: hidden;
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .customSelectTriggerSm {
   min-height: 38px;
+  height: 38px;
   padding: 4px 12px;
   font-size: 0.84rem;
+}
+
+.controlBar .customSelectTriggerSm .customSelectValueSub {
+  display: none;
 }
 
 .customSelectTrigger:hover:not(:disabled) {
@@ -2570,6 +2594,29 @@
 }
 
 /* ── Responsive Viewport Adjustments ── */
+@media (max-width: 1120px) {
+  .controlBar {
+    flex-wrap: wrap;
+  }
+
+  .searchInputWrap {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .tabRow,
+  .filterGroup {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .filterSelectWrap {
+    flex: 1 1 140px;
+    max-width: 220px;
+  }
+}
+
 @media (max-width: 1024px) {
   .kpiGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2608,22 +2655,20 @@
 
   .headerActions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: auto 1fr;
     gap: 8px;
     width: 100%;
   }
 
   .headerActions .btnPrimary {
-    grid-column: 1 / -1;
-    height: 42px;
-    font-size: 0.88rem;
-    order: -1;
+    height: 38px;
+    font-size: 0.84rem;
   }
 
   .headerActions .btnOutline {
-    height: 36px;
+    height: 38px;
     font-size: 0.80rem;
-    padding: 0 10px;
+    padding: 0 12px;
   }
 
   /* KPI Grid on Mobile: Sleek 3-column compact & readable grid */
@@ -2802,7 +2847,8 @@
     height: 12px;
   }
 
-  .customSelectTriggerSm .customSelectValueMain {
+  .customSelectTriggerSm .customSelectValueMain,
+  .customSelectTriggerSm .customSelectLabelText {
     font-size: 0.76rem;
     font-weight: 600;
     white-space: nowrap;
@@ -3307,5 +3353,891 @@
 
   .btnDeleteLeft {
     margin-right: 0;
+  }
+}
+
+
+/* ==========================================================================
+   Per-Account TikTok Live Theme Presets (10 Distinct Themes + Light/Dark)
+   ========================================================================== */
+
+.themeDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--text-muted);
+  vertical-align: middle;
+}
+
+.customSelectOptionLabel,
+.customSelectValueMain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.customSelectLabelText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Swatch Colors (Shared by dots, preset cards, preview strip) */
+.themeDot[data-theme-swatch="coral"],
+.themePresetSwatch[data-theme-swatch="coral"],
+.themePreviewDot[data-theme-swatch="coral"] {
+  background: #ea580c;
+}
+
+.themeDot[data-theme-swatch="ocean"],
+.themePresetSwatch[data-theme-swatch="ocean"],
+.themePreviewDot[data-theme-swatch="ocean"] {
+  background: #0284c7;
+}
+
+.themeDot[data-theme-swatch="emerald"],
+.themePresetSwatch[data-theme-swatch="emerald"],
+.themePreviewDot[data-theme-swatch="emerald"] {
+  background: #059669;
+}
+
+.themeDot[data-theme-swatch="violet"],
+.themePresetSwatch[data-theme-swatch="violet"],
+.themePreviewDot[data-theme-swatch="violet"] {
+  background: #7c3aed;
+}
+
+.themeDot[data-theme-swatch="rose"],
+.themePresetSwatch[data-theme-swatch="rose"],
+.themePreviewDot[data-theme-swatch="rose"] {
+  background: #db2777;
+}
+
+.themeDot[data-theme-swatch="amber"],
+.themePresetSwatch[data-theme-swatch="amber"],
+.themePreviewDot[data-theme-swatch="amber"] {
+  background: #d97706;
+}
+
+.themeDot[data-theme-swatch="teal"],
+.themePresetSwatch[data-theme-swatch="teal"],
+.themePreviewDot[data-theme-swatch="teal"] {
+  background: #0d9488;
+}
+
+.themeDot[data-theme-swatch="indigo"],
+.themePresetSwatch[data-theme-swatch="indigo"],
+.themePreviewDot[data-theme-swatch="indigo"] {
+  background: #4f46e5;
+}
+
+.themeDot[data-theme-swatch="crimson"],
+.themePresetSwatch[data-theme-swatch="crimson"],
+.themePreviewDot[data-theme-swatch="crimson"] {
+  background: #dc2626;
+}
+
+.themeDot[data-theme-swatch="slate"],
+.themePresetSwatch[data-theme-swatch="slate"],
+.themePreviewDot[data-theme-swatch="slate"] {
+  background: #475569;
+}
+
+/* 1. Coral — Koral Senja */
+.page[data-live-theme="coral"],
+.modalCardWide[data-live-theme="coral"],
+.themePresetCard[data-live-theme="coral"],
+.themePreviewBox[data-live-theme="coral"],
+.accountCard[data-live-theme="coral"],
+.accountChip[data-live-theme="coral"],
+.mobileAccountChip[data-live-theme="coral"],
+.customSelectTrigger[data-live-theme="coral"] {
+  --live-accent: #c2410c;
+  --live-accent-hover: #9a3412;
+  --live-accent-soft: rgba(234, 88, 12, 0.1);
+  --live-accent-soft-strong: rgba(234, 88, 12, 0.16);
+  --live-accent-border: rgba(234, 88, 12, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(234, 88, 12, 0.08) 0%, rgba(234, 88, 12, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(234, 88, 12, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="coral"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="coral"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="coral"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="coral"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="coral"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="coral"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="coral"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="coral"] {
+  --live-accent: #fb923c;
+  --live-accent-hover: #f97316;
+  --live-accent-soft: rgba(251, 146, 60, 0.14);
+  --live-accent-soft-strong: rgba(251, 146, 60, 0.22);
+  --live-accent-border: rgba(251, 146, 60, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(251, 146, 60, 0.1) 0%, rgba(251, 146, 60, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(251, 146, 60, 0.08);
+}
+
+/* 2. Ocean — Samudra Biru */
+.page[data-live-theme="ocean"],
+.modalCardWide[data-live-theme="ocean"],
+.themePresetCard[data-live-theme="ocean"],
+.themePreviewBox[data-live-theme="ocean"],
+.accountCard[data-live-theme="ocean"],
+.accountChip[data-live-theme="ocean"],
+.mobileAccountChip[data-live-theme="ocean"],
+.customSelectTrigger[data-live-theme="ocean"] {
+  --live-accent: #0369a1;
+  --live-accent-hover: #075985;
+  --live-accent-soft: rgba(2, 132, 199, 0.1);
+  --live-accent-soft-strong: rgba(2, 132, 199, 0.16);
+  --live-accent-border: rgba(2, 132, 199, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(2, 132, 199, 0.08) 0%, rgba(2, 132, 199, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(2, 132, 199, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="ocean"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="ocean"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="ocean"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="ocean"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="ocean"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="ocean"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="ocean"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="ocean"] {
+  --live-accent: #38bdf8;
+  --live-accent-hover: #0ea5e9;
+  --live-accent-soft: rgba(56, 189, 248, 0.14);
+  --live-accent-soft-strong: rgba(56, 189, 248, 0.22);
+  --live-accent-border: rgba(56, 189, 248, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(56, 189, 248, 0.1) 0%, rgba(56, 189, 248, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(56, 189, 248, 0.08);
+}
+
+/* 3. Emerald — Zamrud Segar */
+.page[data-live-theme="emerald"],
+.modalCardWide[data-live-theme="emerald"],
+.themePresetCard[data-live-theme="emerald"],
+.themePreviewBox[data-live-theme="emerald"],
+.accountCard[data-live-theme="emerald"],
+.accountChip[data-live-theme="emerald"],
+.mobileAccountChip[data-live-theme="emerald"],
+.customSelectTrigger[data-live-theme="emerald"] {
+  --live-accent: #047857;
+  --live-accent-hover: #065f46;
+  --live-accent-soft: rgba(5, 150, 105, 0.1);
+  --live-accent-soft-strong: rgba(5, 150, 105, 0.16);
+  --live-accent-border: rgba(5, 150, 105, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(5, 150, 105, 0.08) 0%, rgba(5, 150, 105, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(5, 150, 105, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="emerald"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="emerald"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="emerald"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="emerald"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="emerald"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="emerald"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="emerald"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="emerald"] {
+  --live-accent: #34d399;
+  --live-accent-hover: #10b981;
+  --live-accent-soft: rgba(52, 211, 153, 0.14);
+  --live-accent-soft-strong: rgba(52, 211, 153, 0.22);
+  --live-accent-border: rgba(52, 211, 153, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(52, 211, 153, 0.1) 0%, rgba(52, 211, 153, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(52, 211, 153, 0.08);
+}
+
+/* 4. Violet — Violet Royal */
+.page[data-live-theme="violet"],
+.modalCardWide[data-live-theme="violet"],
+.themePresetCard[data-live-theme="violet"],
+.themePreviewBox[data-live-theme="violet"],
+.accountCard[data-live-theme="violet"],
+.accountChip[data-live-theme="violet"],
+.mobileAccountChip[data-live-theme="violet"],
+.customSelectTrigger[data-live-theme="violet"] {
+  --live-accent: #6d28d9;
+  --live-accent-hover: #5b21b6;
+  --live-accent-soft: rgba(124, 58, 237, 0.1);
+  --live-accent-soft-strong: rgba(124, 58, 237, 0.16);
+  --live-accent-border: rgba(124, 58, 237, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(124, 58, 237, 0.08) 0%, rgba(124, 58, 237, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(124, 58, 237, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="violet"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="violet"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="violet"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="violet"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="violet"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="violet"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="violet"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="violet"] {
+  --live-accent: #a78bfa;
+  --live-accent-hover: #8b5cf6;
+  --live-accent-soft: rgba(167, 139, 250, 0.14);
+  --live-accent-soft-strong: rgba(167, 139, 250, 0.22);
+  --live-accent-border: rgba(167, 139, 250, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(167, 139, 250, 0.1) 0%, rgba(167, 139, 250, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(167, 139, 250, 0.08);
+}
+
+/* 5. Rose — Mawar Fuchsia */
+.page[data-live-theme="rose"],
+.modalCardWide[data-live-theme="rose"],
+.themePresetCard[data-live-theme="rose"],
+.themePreviewBox[data-live-theme="rose"],
+.accountCard[data-live-theme="rose"],
+.accountChip[data-live-theme="rose"],
+.mobileAccountChip[data-live-theme="rose"],
+.customSelectTrigger[data-live-theme="rose"] {
+  --live-accent: #be185d;
+  --live-accent-hover: #9d174d;
+  --live-accent-soft: rgba(219, 39, 119, 0.1);
+  --live-accent-soft-strong: rgba(219, 39, 119, 0.16);
+  --live-accent-border: rgba(219, 39, 119, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(219, 39, 119, 0.08) 0%, rgba(219, 39, 119, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(219, 39, 119, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="rose"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="rose"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="rose"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="rose"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="rose"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="rose"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="rose"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="rose"] {
+  --live-accent: #f472b6;
+  --live-accent-hover: #ec4899;
+  --live-accent-soft: rgba(244, 114, 182, 0.14);
+  --live-accent-soft-strong: rgba(244, 114, 182, 0.22);
+  --live-accent-border: rgba(244, 114, 182, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(244, 114, 182, 0.1) 0%, rgba(244, 114, 182, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(244, 114, 182, 0.08);
+}
+
+/* 6. Amber — Emas Amber */
+.page[data-live-theme="amber"],
+.modalCardWide[data-live-theme="amber"],
+.themePresetCard[data-live-theme="amber"],
+.themePreviewBox[data-live-theme="amber"],
+.accountCard[data-live-theme="amber"],
+.accountChip[data-live-theme="amber"],
+.mobileAccountChip[data-live-theme="amber"],
+.customSelectTrigger[data-live-theme="amber"] {
+  --live-accent: #b45309;
+  --live-accent-hover: #92400e;
+  --live-accent-soft: rgba(217, 119, 6, 0.11);
+  --live-accent-soft-strong: rgba(217, 119, 6, 0.17);
+  --live-accent-border: rgba(217, 119, 6, 0.36);
+  --live-page-bg: linear-gradient(180deg, rgba(217, 119, 6, 0.08) 0%, rgba(217, 119, 6, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(217, 119, 6, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="amber"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="amber"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="amber"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="amber"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="amber"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="amber"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="amber"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="amber"] {
+  --live-accent: #fbbf24;
+  --live-accent-hover: #f59e0b;
+  --live-accent-soft: rgba(251, 191, 36, 0.14);
+  --live-accent-soft-strong: rgba(251, 191, 36, 0.22);
+  --live-accent-border: rgba(251, 191, 36, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(251, 191, 36, 0.1) 0%, rgba(251, 191, 36, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(251, 191, 36, 0.08);
+}
+
+/* 7. Teal — Toska Laguna */
+.page[data-live-theme="teal"],
+.modalCardWide[data-live-theme="teal"],
+.themePresetCard[data-live-theme="teal"],
+.themePreviewBox[data-live-theme="teal"],
+.accountCard[data-live-theme="teal"],
+.accountChip[data-live-theme="teal"],
+.mobileAccountChip[data-live-theme="teal"],
+.customSelectTrigger[data-live-theme="teal"] {
+  --live-accent: #0f766e;
+  --live-accent-hover: #115e59;
+  --live-accent-soft: rgba(13, 148, 136, 0.1);
+  --live-accent-soft-strong: rgba(13, 148, 136, 0.16);
+  --live-accent-border: rgba(13, 148, 136, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(13, 148, 136, 0.08) 0%, rgba(13, 148, 136, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(13, 148, 136, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="teal"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="teal"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="teal"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="teal"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="teal"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="teal"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="teal"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="teal"] {
+  --live-accent: #2dd4bf;
+  --live-accent-hover: #14b8a6;
+  --live-accent-soft: rgba(45, 212, 191, 0.14);
+  --live-accent-soft-strong: rgba(45, 212, 191, 0.22);
+  --live-accent-border: rgba(45, 212, 191, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(45, 212, 191, 0.1) 0%, rgba(45, 212, 191, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(45, 212, 191, 0.08);
+}
+
+/* 8. Indigo — Indigo Malam */
+.page[data-live-theme="indigo"],
+.modalCardWide[data-live-theme="indigo"],
+.themePresetCard[data-live-theme="indigo"],
+.themePreviewBox[data-live-theme="indigo"],
+.accountCard[data-live-theme="indigo"],
+.accountChip[data-live-theme="indigo"],
+.mobileAccountChip[data-live-theme="indigo"],
+.customSelectTrigger[data-live-theme="indigo"] {
+  --live-accent: #4338ca;
+  --live-accent-hover: #3730a3;
+  --live-accent-soft: rgba(79, 70, 229, 0.1);
+  --live-accent-soft-strong: rgba(79, 70, 229, 0.16);
+  --live-accent-border: rgba(79, 70, 229, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(79, 70, 229, 0.08) 0%, rgba(79, 70, 229, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(79, 70, 229, 0.06);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="indigo"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="indigo"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="indigo"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="indigo"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="indigo"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="indigo"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="indigo"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="indigo"] {
+  --live-accent: #818cf8;
+  --live-accent-hover: #6366f1;
+  --live-accent-soft: rgba(129, 140, 248, 0.14);
+  --live-accent-soft-strong: rgba(129, 140, 248, 0.22);
+  --live-accent-border: rgba(129, 140, 248, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(129, 140, 248, 0.1) 0%, rgba(129, 140, 248, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(129, 140, 248, 0.08);
+}
+
+/* 9. Crimson — Merah Delima */
+.page[data-live-theme="crimson"],
+.modalCardWide[data-live-theme="crimson"],
+.themePresetCard[data-live-theme="crimson"],
+.themePreviewBox[data-live-theme="crimson"],
+.accountCard[data-live-theme="crimson"],
+.accountChip[data-live-theme="crimson"],
+.mobileAccountChip[data-live-theme="crimson"],
+.customSelectTrigger[data-live-theme="crimson"] {
+  --live-accent: #b91c1c;
+  --live-accent-hover: #991b1b;
+  --live-accent-soft: rgba(220, 38, 38, 0.09);
+  --live-accent-soft-strong: rgba(220, 38, 38, 0.15);
+  --live-accent-border: rgba(220, 38, 38, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(220, 38, 38, 0.08) 0%, rgba(220, 38, 38, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(220, 38, 38, 0.055);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="crimson"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="crimson"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="crimson"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="crimson"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="crimson"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="crimson"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="crimson"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="crimson"] {
+  --live-accent: #f87171;
+  --live-accent-hover: #ef4444;
+  --live-accent-soft: rgba(248, 113, 113, 0.14);
+  --live-accent-soft-strong: rgba(248, 113, 113, 0.22);
+  --live-accent-border: rgba(248, 113, 113, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(248, 113, 113, 0.1) 0%, rgba(248, 113, 113, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(248, 113, 113, 0.08);
+}
+
+/* 10. Slate — Grafit Baja */
+.page[data-live-theme="slate"],
+.modalCardWide[data-live-theme="slate"],
+.themePresetCard[data-live-theme="slate"],
+.themePreviewBox[data-live-theme="slate"],
+.accountCard[data-live-theme="slate"],
+.accountChip[data-live-theme="slate"],
+.mobileAccountChip[data-live-theme="slate"],
+.customSelectTrigger[data-live-theme="slate"] {
+  --live-accent: #334155;
+  --live-accent-hover: #1e293b;
+  --live-accent-soft: rgba(71, 85, 105, 0.11);
+  --live-accent-soft-strong: rgba(71, 85, 105, 0.17);
+  --live-accent-border: rgba(71, 85, 105, 0.34);
+  --live-page-bg: linear-gradient(180deg, rgba(71, 85, 105, 0.09) 0%, rgba(71, 85, 105, 0.015) 360px, transparent 100%);
+  --live-table-head-bg: rgba(71, 85, 105, 0.065);
+}
+
+:global([data-theme="dark"]) .page[data-live-theme="slate"],
+:global([data-theme="dark"]) .modalCardWide[data-live-theme="slate"],
+:global([data-theme="dark"]) .themePresetCard[data-live-theme="slate"],
+:global([data-theme="dark"]) .themePreviewBox[data-live-theme="slate"],
+:global([data-theme="dark"]) .accountCard[data-live-theme="slate"],
+:global([data-theme="dark"]) .accountChip[data-live-theme="slate"],
+:global([data-theme="dark"]) .mobileAccountChip[data-live-theme="slate"],
+:global([data-theme="dark"]) .customSelectTrigger[data-live-theme="slate"] {
+  --live-accent: #94a3b8;
+  --live-accent-hover: #cbd5e1;
+  --live-accent-soft: rgba(148, 163, 184, 0.14);
+  --live-accent-soft-strong: rgba(148, 163, 184, 0.22);
+  --live-accent-border: rgba(148, 163, 184, 0.38);
+  --live-page-bg: linear-gradient(180deg, rgba(148, 163, 184, 0.1) 0%, rgba(148, 163, 184, 0.02) 360px, transparent 100%);
+  --live-table-head-bg: rgba(148, 163, 184, 0.08);
+}
+
+/* ── Active Page Theme Styling ── */
+.pageThemed {
+  background: var(--live-page-bg);
+  border-top: 3px solid var(--live-accent);
+  min-height: calc(100vh - 64px);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.pageThemed .title {
+  color: var(--live-accent);
+}
+
+.pageThemed .btnPrimary {
+  background: var(--live-accent);
+  color: #ffffff;
+}
+
+.pageThemed .btnPrimary:hover:not(:disabled) {
+  background: var(--live-accent-hover);
+  box-shadow: 0 4px 12px var(--live-accent-soft-strong);
+}
+
+:global([data-theme="dark"]) .pageThemed .btnPrimary {
+  color: #09090b;
+}
+
+.pageThemed .controlBar,
+.pageThemed .tableWrap {
+  border-color: var(--live-accent-border);
+}
+
+.pageThemed .table thead th {
+  background: var(--live-table-head-bg);
+}
+
+.customSelectTriggerActive[data-live-theme] {
+  border-color: var(--live-accent-border);
+  background: var(--live-accent-soft);
+}
+
+.customSelectTriggerActive[data-live-theme] .customSelectValueMain,
+.customSelectTriggerActive[data-live-theme] .customSelectLeadingIcon {
+  color: var(--live-accent);
+}
+
+/* ── Active Filtered Account Header Badge ── */
+.activeAccountHeaderBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  max-width: 100%;
+}
+
+.activeAccountHeaderBadgeThemed {
+  background: var(--live-accent-soft);
+  border-color: var(--live-accent-border);
+}
+
+.activeAccountAvatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 800;
+  background: var(--bg-main);
+  border: 2px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.activeAccountHeaderBadgeThemed .activeAccountAvatar {
+  border-color: var(--live-accent);
+  background: var(--live-accent);
+  color: #ffffff;
+}
+
+:global([data-theme="dark"]) .activeAccountHeaderBadgeThemed .activeAccountAvatar {
+  color: #09090b;
+}
+
+.activeAccountAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.activeAccountMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.activeAccountName {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.activeAccountHeaderBadgeThemed .activeAccountName {
+  color: var(--live-accent);
+}
+
+.activeAccountHandle {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  line-height: 1.15;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── AddDealModal Account Theme Accent ── */
+.modalCardThemed {
+  border-top: 4px solid var(--live-accent);
+  border-color: var(--live-accent-border);
+}
+
+.modalCardThemed .btnPrimary {
+  background: var(--live-accent);
+  color: #ffffff;
+}
+
+.modalCardThemed .btnPrimary:hover:not(:disabled) {
+  background: var(--live-accent-hover);
+  box-shadow: 0 4px 12px var(--live-accent-soft-strong);
+}
+
+:global([data-theme="dark"]) .modalCardThemed .btnPrimary {
+  color: #09090b;
+}
+
+.modalTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modalAccountPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.modalCardThemed .modalAccountPill {
+  background: var(--live-accent-soft);
+  border-color: var(--live-accent-border);
+  color: var(--live-accent);
+}
+
+/* ── Table Account Chip Theme Accent ── */
+.accountChipThemed {
+  gap: 6px;
+  background: var(--live-accent-soft);
+  border-color: var(--live-accent-border);
+  color: var(--live-accent);
+}
+
+.mobileAccountChipThemed {
+  gap: 4px;
+  background: var(--live-accent-soft);
+  border-color: var(--live-accent-border);
+  color: var(--live-accent);
+}
+
+/* ── AccountsModal List Theme Badge & Avatar Ring ── */
+.accountAvatarThemed {
+  border-color: var(--live-accent);
+}
+
+.accountBadgeRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.accountThemeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--live-accent-soft);
+  border: 1px solid var(--live-accent-border);
+  color: var(--live-accent);
+}
+
+/* ── ThemePresetPicker (AccountsModal Create/Edit Form) ── */
+.themePickerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.labelOptional {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.themeResetBtn {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.themeResetBtn:hover {
+  color: var(--text-main);
+  text-decoration: underline;
+}
+
+.themePresetGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.themePresetCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+.themePresetCard:hover {
+  border-color: var(--live-accent-border);
+  background: var(--live-accent-soft);
+}
+
+.themePresetCardActive {
+  border-color: var(--live-accent);
+  background: var(--live-accent-soft-strong);
+  box-shadow: inset 0 0 0 1px var(--live-accent);
+}
+
+.themePresetSwatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.themePresetInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.themePresetName {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.themePresetCardActive .themePresetName {
+  color: var(--live-accent);
+  font-weight: 700;
+}
+
+.themePresetCheck {
+  color: var(--live-accent);
+  flex-shrink: 0;
+}
+
+.themePreviewBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+}
+
+.themePreviewBoxThemed {
+  background: var(--live-accent-soft);
+  border-color: var(--live-accent-border);
+  border-left: 3px solid var(--live-accent);
+}
+
+.themePreviewLeft {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.themePreviewDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--text-muted);
+}
+
+.themePreviewText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.themePreviewTitle {
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.themePreviewBoxThemed .themePreviewTitle {
+  color: var(--live-accent);
+}
+
+.themePreviewHandle {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.themePreviewSub {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.themePreviewPill {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+
+.themePreviewBoxThemed .themePreviewPill {
+  background: var(--live-accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+:global([data-theme="dark"]) .themePreviewBoxThemed .themePreviewPill {
+  color: #09090b;
+}
+
+@media (max-width: 768px) {
+  .headerTitleRow {
+    gap: 8px;
+  }
+
+  .activeAccountHeaderBadge {
+    padding: 4px 10px 4px 5px;
+    gap: 7px;
+  }
+
+  .activeAccountAvatar {
+    width: 26px;
+    height: 26px;
+    font-size: 0.74rem;
+  }
+
+  .activeAccountName {
+    font-size: 0.78rem;
+  }
+
+  .activeAccountHandle {
+    font-size: 0.68rem;
+  }
+
+  .themePresetGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .themePresetCard {
+    padding: 8px 9px;
+    gap: 8px;
+  }
+
+  .themePresetSwatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+  }
+
+  .themePresetName {
+    font-size: 0.74rem;
+  }
+
+  .themePreviewBox {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

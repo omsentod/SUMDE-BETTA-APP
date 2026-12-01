@@ -48,6 +48,7 @@ export async function GET(request) {
               name: true,
               handle: true,
               avatar: true,
+              themePreset: true,
               hostName: true,
               hostUser: { select: { id: true, name: true, role: true } },
             },
@@ -55,7 +56,7 @@ export async function GET(request) {
           items: {
             orderBy: { createdAt: 'asc' },
             include: {
-              tiktokAccount: { select: { id: true, name: true, handle: true, avatar: true } },
+              tiktokAccount: { select: { id: true, name: true, handle: true, avatar: true, themePreset: true } },
               product: { select: { id: true, name: true, image: true } },
             },
           },
@@ -286,11 +287,11 @@ export async function POST(request) {
       return tx.tikTokLiveBasket.findUnique({
         where: { id: basket.id },
         include: {
-          tiktokAccount: { select: { id: true, name: true, handle: true } },
+          tiktokAccount: { select: { id: true, name: true, handle: true, themePreset: true } },
           items: {
             orderBy: { createdAt: 'asc' },
             include: {
-              tiktokAccount: { select: { id: true, name: true, handle: true } },
+              tiktokAccount: { select: { id: true, name: true, handle: true, themePreset: true } },
               product: { select: { id: true, name: true, image: true } },
             },
           },

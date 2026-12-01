@@ -265,19 +265,21 @@ model OrderItem {
 }
 
 model TikTokAccount {
-  id         String             @id @default(uuid())
-  name       String
-  handle     String             @unique
-  avatar     String?            @db.Text
-  hostUserId String?
-  hostUser   User?              @relation(fields: [hostUserId], references: [id], onDelete: SetNull)
-  hostName   String?
-  isActive   Boolean            @default(true)
-  orderIndex Int                @default(0)
-  createdAt  DateTime           @default(now())
-  updatedAt  DateTime           @updatedAt
-  baskets    TikTokLiveBasket[]
-  items      TikTokLiveItem[]
+  id          String             @id @default(uuid())
+  name        String
+  handle      String             @unique
+  avatar      String?            @db.Text
+  themePreset String?
+  hostUserId  String?
+  hostUser    User?              @relation(fields: [hostUserId], references: [id], onDelete: SetNull)
+  hostName    String?
+  isActive    Boolean            @default(true)
+  orderIndex  Int                @default(0)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  baskets     TikTokLiveBasket[]
+  items       TikTokLiveItem[]
+  promoEvents PromoEvent[]
 
   @@index([orderIndex])
   @@index([hostUserId])
@@ -328,18 +330,47 @@ model TikTokLiveItem {
 }
 
 model PromoEvent {
-  id          String    @id @default(uuid())
-  title       String
-  subtitle    String?
-  description String    @db.Text
-  image       String    @default("/img/betta-2.png")
-  targetUrl   String
-  buttonText  String    @default("Lihat Event")
-  isActive    Boolean   @default(true)
-  startDate   DateTime?
-  endDate     DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id              String         @id @default(uuid())
+  title           String
+  subtitle        String?
+  description     String         @db.Text
+  image           String         @default("/img/betta-2.png")
+  targetUrl       String
+  buttonText      String         @default("Lihat Event")
+  eventType       String         @default("PROMO") // PROMO | DAILY_LIVE
+  scheduleMode    String         @default("ONCE")  // ONCE | DAILY_SHIFT
+  activeDays      Json?          // Array of weekday ints [1,2,3,4,5,6] (0=Min..6=Sab)
+  shifts          Json?          // Array of { label, startTime, endTime }
+  tiktokAccountId String?
+  tiktokAccount   TikTokAccount? @relation(fields: [tiktokAccountId], references: [id], onDelete: SetNull)
+  priority        Int            @default(0)
+  isActive        Boolean        @default(true)
+  startDate       DateTime?
+  endDate         DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([isActive, priority])
+  @@index([tiktokAccountId])
+}
+
+model HomePopup {
+  id           String    @id @default(uuid())
+  title        String
+  description  String    @db.Text
+  image        String    @default("/img/betta-2.png")
+  targetUrl    String
+  buttonText   String    @default("Lihat Penawaran")
+  frequency    String    @default("DAILY") // SESSION | DAILY | WEEKLY
+  delaySeconds Int       @default(3)
+  priority     Int       @default(0)
+  isActive     Boolean   @default(true)
+  startDate    DateTime?
+  endDate      DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([isActive, priority])
 }
 
 model TelegramBroadcastEvent {

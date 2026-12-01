@@ -84,6 +84,53 @@ function generateAdminTempId() {
   return `temp_admin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function renderMessageWithProductLinks(text, isSelectionMode, linkClassName) {
+  if (!text) return null;
+  const pattern = /(^|[\s(])((?:https?:\/\/[^\s/]+)?\/produk\/([a-zA-Z0-9_-]+)(?:\?[^\s#)]*)?)/g;
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+
+  while ((match = pattern.exec(text)) !== null) {
+    const prefix = match[1] || '';
+    const fullUrl = match[2];
+    const productId = match[3];
+    const matchStart = match.index + prefix.length;
+
+    if (matchStart > lastIndex) {
+      parts.push(text.slice(lastIndex, matchStart));
+    }
+
+    parts.push(
+      <Link
+        key={`prod-link-${matchStart}-${productId}`}
+        href={`/produk/${encodeURIComponent(productId)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={linkClassName}
+        title="Buka halaman produk di tab baru"
+        onClick={(e) => {
+          if (isSelectionMode) {
+            e.preventDefault();
+          } else {
+            e.stopPropagation();
+          }
+        }}
+      >
+        {fullUrl}
+      </Link>
+    );
+
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex === 0) return text;
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts;
+}
+
 function AdminChatInner() {
   const { currentUser, isLoading: authLoading } = useAuth();
   const { toast, confirmDialog } = useToast();
@@ -1380,30 +1427,78 @@ function AdminChatInner() {
                                 <span>Pesan ini telah dihapus</span>
                               </div>
                             ) : (
-                              <div>{m.message}</div>
+                              <div>{renderMessageWithProductLinks(m.message, isSelectionMode, styles.inlineProductLink)}</div>
                             )}
 
                             {/* Lampiran Kartu Produk */}
-                            {!isDeleted && m.attachedType === 'PRODUCT' && metaObj && (
-                              <div className={styles.attachedCard}>
-                                {metaObj.image && (
-                                  <Image
-                                    src={metaObj.image}
-                                    alt={metaObj.name || 'Produk'}
-                                    width={44}
-                                    height={44}
-                                    className={styles.attachedThumb}
-                                  />
-                                )}
-                                <div className={styles.attachedInfo}>
-                                  <div className={styles.attachedTitle}>{metaObj.name}</div>
-                                  <div className={styles.attachedSub}>
-                                    {formatCurrency(metaObj.price)}
-                                    {metaObj.selectedSize ? ` • Size: ${metaObj.selectedSize}` : ''}
+                            {!isDeleted && m.attachedType === 'PRODUCT' && (metaObj || m.attachedId) && (() => {
+                              const rawProductId = metaObj?.productId || m.attachedId;
+                              const productId = rawProductId ? String(rawProductId).trim() : '';
+                              const hasValidProductLink = Boolean(
+                                productId && !productId.includes('/') && !productId.includes('\\')
+                              );
+                              const productHref = hasValidProductLink
+                                ? `/produk/${encodeURIComponent(productId)}`
+                                : null;
+
+                              const cardBody = (
+                                <>
+                                  {metaObj?.image ? (
+                                    <Image
+                                      src={metaObj.image}
+                                      alt={metaObj.name || 'Produk'}
+                                      width={44}
+                                      height={44}
+                                      className={styles.attachedThumb}
+                                    />
+                                  ) : (
+                                    <div className={styles.attachedIconBox}>
+                                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                                      </svg>
+                                    </div>
+                                  )}
+                                  <div className={styles.attachedInfo}>
+                                    <div className={styles.attachedTitle}>{metaObj?.name || 'Produk'}</div>
+                                    <div className={styles.attachedSub}>
+                                      {metaObj?.price != null ? formatCurrency(metaObj.price) : ''}
+                                      {metaObj?.selectedSize ? ` • Size: ${metaObj.selectedSize}` : ''}
+                                    </div>
                                   </div>
-                                </div>
-                              </div>
-                            )}
+                                  {productHref && (
+                                    <span className={styles.attachedActionBtn}>
+                                      <span>Buka</span>
+                                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                                        <polyline points="15 3 21 3 21 9" />
+                                        <line x1="10" y1="14" x2="21" y2="3" />
+                                      </svg>
+                                    </span>
+                                  )}
+                                </>
+                              );
+
+                              return productHref ? (
+                                <Link
+                                  href={productHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`${styles.attachedCard} ${styles.attachedCardClickable}`}
+                                  title="Buka halaman produk di tab baru"
+                                  onClick={(e) => {
+                                    if (isSelectionMode) {
+                                      e.preventDefault();
+                                    } else {
+                                      e.stopPropagation();
+                                    }
+                                  }}
+                                >
+                                  {cardBody}
+                                </Link>
+                              ) : (
+                                <div className={styles.attachedCard}>{cardBody}</div>
+                              );
+                            })()}
 
                             {/* Lampiran Info Pesanan Shopee-Style */}
                             {!isDeleted && m.attachedType === 'ORDER' && metaObj && (

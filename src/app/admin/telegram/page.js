@@ -254,6 +254,8 @@ function AdminTelegramContent() {
       confirm.open({
         title: 'Siarkan Event ke Telegram?',
         desc: `Bot akan mengirim banner pembuka, ${event.products?.length || 0} postingan ikan berurutan dengan kode ${event.prefix || 'R-'}, dan papan live recap ke grup Telegram. Lanjutkan?`,
+        confirmText: 'Siarkan Sekarang',
+        isDanger: false,
         onConfirm: doBroadcast,
       });
     }
@@ -264,6 +266,8 @@ function AdminTelegramContent() {
     confirm.open({
       title: 'Kirim Papan Live Recap Terkini?',
       desc: `Bot akan menyiarkan papan rekap status terkini (Sold, Booked, Open) untuk event "${event.title}" ke grup Telegram.`,
+      confirmText: 'Kirim Rekap',
+      isDanger: false,
       onConfirm: async () => {
         try {
           const res = await fetch('/api/admin/telegram', {
@@ -289,6 +293,8 @@ function AdminTelegramContent() {
     confirm.open({
       title: 'Tutup Sesi Event Broadcast?',
       desc: `Apakah Anda yakin ingin menutup sesi "${event.title}"? Seluruh sisa postingan yang belum terjual di grup Telegram akan ditutup tombol deal-nya.`,
+      confirmText: 'Tutup Event',
+      isDanger: true,
       onConfirm: async () => {
         try {
           const res = await fetch('/api/admin/telegram', {
@@ -312,15 +318,24 @@ function AdminTelegramContent() {
 
   // Hapus Event
   const handleDeleteEvent = (event) => {
+    const hasTelegramMessages =
+      Boolean(event.headerMessageId) ||
+      Boolean(event.recapMessageId) ||
+      (event.products || []).some((p) => Boolean(p.telegramMessageId));
+
     confirm.open({
       title: 'Hapus Event Broadcast?',
-      desc: `Apakah Anda yakin ingin menghapus data sesi "${event.title}"? Hubungan produk ke event ini akan dilepas.`,
+      desc: hasTelegramMessages
+        ? `Sesi "${event.title}" akan dipindahkan ke Recycle Bin, hubungan produk dilepas, dan bot akan otomatis menghapus pesan broadcast terkait di grup Telegram.`
+        : `Sesi "${event.title}" akan dipindahkan ke Recycle Bin dan hubungan produk ke event ini akan dilepas.`,
+      confirmText: 'Hapus Event',
+      isDanger: true,
       onConfirm: async () => {
         try {
           const res = await fetch(`/api/admin/telegram?eventId=${event.id}`, { method: 'DELETE' });
           const resData = await res.json();
           if (!res.ok) throw new Error(resData.error || 'Gagal menghapus event.');
-          toast.success('Event dipindahkan ke Recycle Bin.');
+          toast.success(resData.message || 'Event dipindahkan ke Recycle Bin.');
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('admin:refresh-counts'));
           }
@@ -337,6 +352,8 @@ function AdminTelegramContent() {
     confirm.open({
       title: 'Buka Kunci Booking Ikan',
       desc: `Ikan "${drop.name}" saat ini sedang di-booking oleh @${drop.bookedBy || 'User'}. Apakah Anda ingin melepaskan booking ini agar kembali OPEN untuk pembeli lain? Papan rekap akan diperbarui otomatis.`,
+      confirmText: 'Lepas Booking',
+      isDanger: false,
       onConfirm: async () => {
         try {
           const res = await fetch('/api/admin/telegram', {
@@ -968,7 +985,7 @@ function AdminTelegramContent() {
          ========================================= */}
       {isEventModalOpen && (
         <div className={styles.modalBackdrop}>
-          <div className={styles.modalContainer}>
+          <div className={`${styles.modalContainer} ${styles.modalContainerSm}`}>
             <div className={styles.modalHeader}>
               <div>
                 <h3 className={styles.modalTitle}>
@@ -991,7 +1008,7 @@ function AdminTelegramContent() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEvent}>
+            <form onSubmit={handleSaveEvent} className={styles.modalForm}>
               <div className={styles.modalBody}>
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>Nama / Tema Event</label>
@@ -1269,7 +1286,7 @@ function AdminTelegramContent() {
       )}
 
       {/* Modal Dialog Konfirmasi */}
-      <AdminConfirmModal modal={confirm} />
+      <AdminConfirmModal state={confirm.state} onClose={confirm.close} />
     </div>
   );
 }

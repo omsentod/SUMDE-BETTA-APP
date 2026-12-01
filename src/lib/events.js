@@ -1,57 +1,88 @@
 import prisma from '@/lib/prisma';
+import { sortEventsForHero } from '@/lib/eventSchedule';
 
 /**
- * Mengambil daftar event promosi aktif:
- * - Mengutamakan event yang SEDANG BERLANGSUNG (isActive=true dan dalam rentang tanggal)
- * - Jika kurang dari 5, mengisi sisa slot dari event MENDATANG (upcoming) terdekat
+ * Mengambil daftar event aktif untuk Hero Carousel Beranda:
+ * - Memasukkan promo aktif + event live harian multi-shift (tetap tampil meski sesi hari ini selesai)
+ * - Mengurutkan prioritas: sedang LIVE -> promo aktif / tayang hari ini -> hadir besok / hari aktif berikutnya
  * - Mengembalikan plain JSON-serializable array untuk Server Component / Client props
  */
 export async function getActivePromoEvents() {
   try {
     const now = new Date();
 
-    // 1. Ambil event yang SEDANG BERLANGSUNG
-    const ongoingEvents = await prisma.promoEvent.findMany({
+    const candidateEvents = await prisma.promoEvent.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { endDate: null },
+          { endDate: { gte: now } },
+        ],
+      },
+      include: {
+        tiktokAccount: {
+          select: {
+            id: true,
+            name: true,
+            handle: true,
+            avatar: true,
+            hostName: true,
+          },
+        },
+      },
+      orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    const sorted = sortEventsForHero(candidateEvents, now, 6);
+    return JSON.parse(JSON.stringify(sorted));
+  } catch (error) {
+    console.error('Gagal mengambil active promo events:', error);
+    return [];
+  }
+}
+
+/**
+ * Mengambil 1 Pop-up Beranda aktif dengan prioritas tertinggi dalam rentang tanggal.
+ */
+export async function getActiveHomePopup() {
+  try {
+    const now = new Date();
+    const popup = await prisma.homePopup.findFirst({
       where: {
         isActive: true,
         AND: [
           {
             OR: [
               { startDate: null },
-              { startDate: { lte: now } }
-            ]
+              { startDate: { lte: now } },
+            ],
           },
           {
             OR: [
               { endDate: null },
-              { endDate: { gte: now } }
-            ]
-          }
-        ]
+              { endDate: { gte: now } },
+            ],
+          },
+        ],
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }],
     });
 
-    let combined = [...ongoingEvents];
-
-    // 2. Jika event berlangsung kurang dari 5, ambil sisa slot dari event MENDATANG (upcoming) terdekat
-    if (combined.length < 5) {
-      const slotsNeeded = 5 - combined.length;
-      const upcomingEvents = await prisma.promoEvent.findMany({
-        where: {
-          isActive: true,
-          startDate: { gt: now }
-        },
-        orderBy: { startDate: 'asc' },
-        take: slotsNeeded
-      });
-      combined = [...combined, ...upcomingEvents];
-    }
-
-    // Pastikan serialize Date objects ke ISO string agar aman dilempar sebagai props dari Server ke Client
-    return JSON.parse(JSON.stringify(combined));
+    return popup ? JSON.parse(JSON.stringify(popup)) : null;
   } catch (error) {
-    console.error('Gagal mengambil active promo events:', error);
-    return [];
+    console.error('Gagal mengambil active home popup:', error);
+    return null;
   }
+}
+
+export async function getHomeBannerAndPopupData() {
+  const [initialEvents, initialPopup] = await Promise.all([
+    getActivePromoEvents(),
+    getActiveHomePopup(),
+  ]);
+  return {
+    initialEvents,
+    initialPopup,
+    initialServerTime: Date.now(),
+  };
 }

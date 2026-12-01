@@ -39,6 +39,7 @@ export default function LiveSelect({
   leadingIcon = null,
   isActive = false,
   activeVariant = null,
+  themePreset = null,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -203,7 +204,14 @@ export default function LiveSelect({
                       {opt.dot === 'success' && (
                         <span className={styles.optDotSuccess} aria-hidden="true" />
                       )}
-                      {opt.label}
+                      {opt.themePreset && (
+                        <span
+                          className={styles.themeDot}
+                          data-theme-swatch={opt.themePreset}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className={styles.customSelectLabelText}>{opt.label}</span>
                     </span>
                     {opt.sublabel && (
                       <span className={styles.customSelectOptionSub}>{opt.sublabel}</span>
@@ -244,6 +252,7 @@ export default function LiveSelect({
         aria-expanded={isOpen}
         aria-label={ariaLabel}
         onClick={handleToggle}
+        data-live-theme={isActive && themePreset ? themePreset : undefined}
         className={`${styles.customSelectTrigger} ${
           size === 'sm' ? styles.customSelectTriggerSm : ''
         } ${isOpen ? styles.customSelectTriggerOpen : ''} ${
@@ -270,7 +279,16 @@ export default function LiveSelect({
               {selectedOption?.dot === 'success' && (
                 <span className={styles.optDotSuccess} aria-hidden="true" />
               )}
-              {selectedOption ? selectedOption.label : placeholder}
+              {selectedOption?.themePreset && (
+                <span
+                  className={styles.themeDot}
+                  data-theme-swatch={selectedOption.themePreset}
+                  aria-hidden="true"
+                />
+              )}
+              <span className={styles.customSelectLabelText}>
+                {selectedOption ? selectedOption.label : placeholder}
+              </span>
             </span>
             {selectedOption?.sublabel && (
               <span className={styles.customSelectValueSub}>{selectedOption.sublabel}</span>

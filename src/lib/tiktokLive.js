@@ -13,6 +13,15 @@ export function getLiveItemImage(image) {
   return image;
 }
 
+/**
+ * Mengembalikan URL foto profil akun TikTok: memprioritaskan foto profil Host Live
+ * yang terhubung (hostUser.avatarUrl), lalu fallback ke avatar kustom akun.
+ */
+export function getTikTokAccountAvatar(account) {
+  if (!account) return '';
+  return account.hostUser?.avatarUrl || account.avatar || '';
+}
+
 export const DEFAULT_TIKTOK_ACCOUNTS = [
   { name: 'Akun Live 1', handle: '@sumdebetta.live1', orderIndex: 0 },
   { name: 'Akun Live 2', handle: '@sumdebetta.live2', orderIndex: 1 },

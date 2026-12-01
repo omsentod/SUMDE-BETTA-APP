@@ -11,8 +11,9 @@ import AdminConfirmModal, { useConfirmModal } from '@/components/admin/AdminConf
 import BulkProductModal from '@/components/admin/BulkProductModal';
 import { useToast } from '@/context/ToastContext';
 import { canUser, getFirstAccessibleAdminRoute } from '@/lib/permission-utils';
-import { parseYouTubeId } from '@/lib/productImages';
+import { parseYouTubeId, normalizeImages } from '@/lib/productImages';
 import AdminCheckbox from '@/components/admin/AdminCheckbox';
+import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import styles from '../dashboard/adminDashboard.module.css';
 import pageStyles from './products.module.css';
 
@@ -108,6 +109,42 @@ function getProductVariantSummary(product) {
   }
 }
 
+function getProductPreviewImages(product) {
+  let parsedImages = [];
+  try {
+    if (product?.images) {
+      parsedImages = typeof product.images === 'string' ? JSON.parse(product.images) : product.images;
+    }
+  } catch { /* ignore */ }
+
+  const gallery = normalizeImages(parsedImages, product?.image, product?.videoUrl)
+    .filter((m) => m.type === 'image')
+    .map((m, idx) => ({
+      url: m.url,
+      label: idx === 0 ? 'Cover' : '',
+    }));
+
+  const seen = new Set(gallery.map((g) => g.url));
+  if (Array.isArray(product?.variants)) {
+    for (const v of product.variants) {
+      const u = typeof v?.imageUrl === 'string' ? v.imageUrl.trim() : '';
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        gallery.push({
+          url: u,
+          label: v.size ? `Varian: ${v.size}` : '',
+        });
+      }
+    }
+  }
+
+  if (gallery.length === 0 && product?.image) {
+    gallery.push({ url: product.image, label: 'Cover' });
+  }
+
+  return gallery;
+}
+
 function AdminProductsInner() {
   const { currentUser, isLoading: authLoading } = useAuth();
   const { products, addProduct, updateProduct, deleteProduct, isLoading: productsLoading, fetchProducts } = useProducts();
@@ -186,7 +223,31 @@ function AdminProductsInner() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isBulkOpen, setIsBulkOpen] = useState(false);
   const [currentEdit, setCurrentEdit] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
   const [form, setForm] = useState(emptyProductForm());
+
+  const openProductImagePreview = (product) => {
+    const images = getProductPreviewImages(product);
+    if (images.length === 0) return;
+    setImagePreview({
+      title: product.name,
+      images,
+      initialIndex: 0,
+    });
+  };
+
+  const openMediaTilePreview = (clickedUrl) => {
+    const imageItems = (form.media || [])
+      .filter((m) => m.type === 'image' && m.url)
+      .map((m, idx) => ({ url: m.url, label: idx === 0 ? 'Cover' : '' }));
+    if (imageItems.length === 0) return;
+    const idx = imageItems.findIndex((item) => item.url === clickedUrl);
+    setImagePreview({
+      title: form.name || 'Pratinjau Foto Produk',
+      images: imageItems,
+      initialIndex: idx >= 0 ? idx : 0,
+    });
+  };
 
   const hasVariants = Array.isArray(form.variants) && form.variants.length > 0;
   const totalVariantStock = useMemo(() => {
@@ -1363,17 +1424,28 @@ function AdminProductsInner() {
                         <td className={pageStyles.tdIdx}>{index + 1}</td>
                         <td>
                           <div className={pageStyles.itemIdentity}>
-                            <div className={pageStyles.productThumb}>
-                              {product.image ? (
+                            {product.image ? (
+                              <button
+                                type="button"
+                                className={pageStyles.productThumbBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openProductImagePreview(product);
+                                }}
+                                title="Pratinjau gambar"
+                                aria-label={`Pratinjau gambar ${product.name}`}
+                              >
                                 <Image src={product.image} alt={product.name} fill sizes="38px" className={pageStyles.productThumbImg} />
-                              ) : (
+                              </button>
+                            ) : (
+                              <div className={pageStyles.productThumb}>
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                                   <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
                                   <circle cx="9" cy="9" r="2" />
                                   <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                                 </svg>
-                              )}
-                            </div>
+                              </div>
+                            )}
                             <div className={pageStyles.itemNameBlock}>
                               <span className={pageStyles.itemName}>{product.name}</span>
                               {renderProductTags(product)}
@@ -1516,17 +1588,28 @@ function AdminProductsInner() {
                           />
                         </div>
                       )}
-                      <div className={pageStyles.mobileThumb}>
-                        {product.image ? (
+                      {product.image ? (
+                        <button
+                          type="button"
+                          className={pageStyles.mobileThumbBtn}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openProductImagePreview(product);
+                          }}
+                          title="Pratinjau gambar"
+                          aria-label={`Pratinjau gambar ${product.name}`}
+                        >
                           <Image src={product.image} alt={product.name} fill sizes="44px" className={pageStyles.productThumbImg} />
-                        ) : (
+                        </button>
+                      ) : (
+                        <div className={pageStyles.mobileThumb}>
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                             <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
                             <circle cx="9" cy="9" r="2" />
                             <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                           </svg>
-                        )}
-                      </div>
+                        </div>
+                      )}
                       <div className={pageStyles.mobileRowInfo}>
                         <span className={pageStyles.itemName}>{product.name}</span>
                         <div className={pageStyles.mobilePriceRow}>
@@ -1906,8 +1989,9 @@ function AdminProductsInner() {
                           onDragLeave={() => setDragOverIndex((cur) => (cur === index ? null : cur))}
                           onDrop={() => handleMediaDrop(index)}
                           onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
+                          onClick={!isVideo ? () => openMediaTilePreview(item.url) : undefined}
                           className={tileClass}
-                          title="Seret untuk mengubah urutan"
+                          title={!isVideo ? 'Klik untuk pratinjau atau seret untuk ubah urutan' : 'Seret untuk mengubah urutan'}
                         >
                           {isVideo ? (
                             item.thumbnail ? (
@@ -1953,13 +2037,13 @@ function AdminProductsInner() {
                             </span>
                           )}
 
-                          <div className={styles.mediaControlsBar}>
+                          <div className={styles.mediaControlsBar} onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               title="Geser ke kiri"
                               aria-label="Geser ke kiri"
                               disabled={index === 0}
-                              onClick={() => moveMedia(index, -1)}
+                              onClick={(e) => { e.stopPropagation(); moveMedia(index, -1); }}
                               className={styles.mediaControlBtn}
                             >
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
@@ -1968,7 +2052,7 @@ function AdminProductsInner() {
                               type="button"
                               title="Hapus media"
                               aria-label="Hapus media"
-                              onClick={() => removeMedia(index)}
+                              onClick={(e) => { e.stopPropagation(); removeMedia(index); }}
                               className={`${styles.mediaControlBtn} ${styles.mediaControlBtnDelete}`}
                             >
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
@@ -1978,7 +2062,7 @@ function AdminProductsInner() {
                               title="Geser ke kanan"
                               aria-label="Geser ke kanan"
                               disabled={index === form.media.length - 1}
-                              onClick={() => moveMedia(index, 1)}
+                              onClick={(e) => { e.stopPropagation(); moveMedia(index, 1); }}
                               className={styles.mediaControlBtn}
                             >
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
@@ -2480,6 +2564,10 @@ function AdminProductsInner() {
         isOpen={isBulkOpen}
         onClose={() => setIsBulkOpen(false)}
         onComplete={() => fetchProducts()}
+      />
+      <ImagePreviewModal
+        preview={imagePreview}
+        onClose={() => setImagePreview(null)}
       />
     </div>
   );
