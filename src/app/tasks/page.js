@@ -267,14 +267,13 @@ function TasksPageContent() {
     canViewBreeding,
   ]);
 
-  // Task, Shift, Schedule, & User/Division DB State
-  const [tasks, setTasks] = useState(INITIAL_TASKS);
-  const [shifts, setShifts] = useState(DEFAULT_SHIFTS);
-  const [schedules, setSchedules] = useState(DEFAULT_SCHEDULES);
-  const [assignees, setAssignees] = useState(() =>
-    STAFF_MEMBERS.map((s) => ({ ...s, roleLabel: s.role, avatarUrl: null }))
-  );
-  const [divisions, setDivisions] = useState(() => DIVISIONS.filter((d) => d.id !== 'ALL'));
+  // Task, Shift, Schedule, & User/Division DB State (start empty to prevent dummy flash on refresh)
+  const [tasks, setTasks] = useState([]);
+  const [shifts, setShifts] = useState([]);
+  const [schedules, setSchedules] = useState([]);
+  const [assignees, setAssignees] = useState([]);
+  const [divisions, setDivisions] = useState([]);
+  const [isWorkspaceLoading, setIsWorkspaceLoading] = useState(true);
   const [isSyncFallback, setIsSyncFallback] = useState(false);
 
   // View Controls (Board / List / Shift & Jam)
@@ -297,15 +296,31 @@ function TasksPageContent() {
 
   // Load Tasks, Shifts, Schedules, Assignees, and Divisions from DB API
   useEffect(() => {
+    if (authLoading) return undefined;
     if (!currentUser || currentUser.role === 'customer') return undefined;
     let cancelled = false;
+
+    const applyDummyFallback = () => {
+      setTasks((prev) => (prev.length > 0 ? prev : INITIAL_TASKS));
+      setShifts((prev) => (prev.length > 0 ? prev : DEFAULT_SHIFTS));
+      setSchedules((prev) => (prev.length > 0 ? prev : DEFAULT_SCHEDULES));
+      setAssignees((prev) =>
+        prev.length > 0
+          ? prev
+          : STAFF_MEMBERS.map((s) => ({ ...s, roleLabel: s.role, avatarUrl: null }))
+      );
+      setDivisions((prev) =>
+        prev.length > 0 ? prev : DIVISIONS.filter((d) => d.id !== 'ALL')
+      );
+      setIsSyncFallback(true);
+    };
 
     async function loadWorkspaceData() {
       try {
         const [tasksRes, schedulesRes, assigneesRes] = await Promise.all([
-          fetch('/api/tasks'),
-          fetch('/api/schedules'),
-          fetch('/api/tasks/assignees'),
+          fetch('/api/tasks', { cache: 'no-store' }),
+          fetch('/api/schedules', { cache: 'no-store' }),
+          fetch('/api/tasks/assignees', { cache: 'no-store' }),
         ]);
 
         if (cancelled) return;
@@ -319,6 +334,7 @@ function TasksPageContent() {
           const data = await tasksRes.json();
           if (Array.isArray(data.tasks)) setTasks(data.tasks);
         } else if (tasksRes.status >= 500) {
+          setTasks((prev) => (prev.length > 0 ? prev : INITIAL_TASKS));
           setIsSyncFallback(true);
         }
 
@@ -327,6 +343,8 @@ function TasksPageContent() {
           if (Array.isArray(data.shifts)) setShifts(data.shifts);
           if (Array.isArray(data.schedules)) setSchedules(data.schedules);
         } else if (schedulesRes.status >= 500) {
+          setShifts((prev) => (prev.length > 0 ? prev : DEFAULT_SHIFTS));
+          setSchedules((prev) => (prev.length > 0 ? prev : DEFAULT_SCHEDULES));
           setIsSyncFallback(true);
         }
 
@@ -336,9 +354,20 @@ function TasksPageContent() {
           if (Array.isArray(data.divisions) && data.divisions.length > 0) {
             setDivisions(data.divisions);
           }
+        } else {
+          setAssignees((prev) =>
+            prev.length > 0
+              ? prev
+              : STAFF_MEMBERS.map((s) => ({ ...s, roleLabel: s.role, avatarUrl: null }))
+          );
+          setDivisions((prev) =>
+            prev.length > 0 ? prev : DIVISIONS.filter((d) => d.id !== 'ALL')
+          );
         }
       } catch {
-        if (!cancelled) setIsSyncFallback(true);
+        if (!cancelled) applyDummyFallback();
+      } finally {
+        if (!cancelled) setIsWorkspaceLoading(false);
       }
     }
 
@@ -346,7 +375,7 @@ function TasksPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [currentUser]);
+  }, [authLoading, currentUser]);
 
   const currentUserId = currentUser?.id || '';
   const currentUserRole = currentUser?.role || '';
@@ -1543,7 +1572,13 @@ function TasksPageContent() {
                 </div>
               </section>
 
-              {viewMode === 'board' && (
+              {isWorkspaceLoading ? (
+                <div className={styles.workspaceWrapper}>
+                  <div className={styles.emptyScheduleBox}>
+                    <p className={styles.emptyScheduleText}>Memuat data tugas &amp; jadwal...</p>
+                  </div>
+                </div>
+              ) : viewMode === 'board' && (
                 <div className={styles.workspaceWrapper}>
                   <div className={styles.trelloCanvas}>
                     {kanbanColumns.map((col) => (
@@ -1719,7 +1754,7 @@ function TasksPageContent() {
                 </div>
               )}
 
-              {viewMode === 'list' && (
+              {!isWorkspaceLoading && viewMode === 'list' && (
                 <div className={styles.workspaceWrapper}>
                   <div className={styles.listTableCard}>
                     <div className={styles.listFilterPillsBar}>
@@ -1964,7 +1999,7 @@ function TasksPageContent() {
                 </div>
               )}
 
-              {viewMode === 'schedule_view' && (
+              {!isWorkspaceLoading && viewMode === 'schedule_view' && (
                 <ScheduleTimelineView
                   tasks={filteredTasks}
                   shifts={shifts}
@@ -1978,6 +2013,13 @@ function TasksPageContent() {
 
           {/* TAB 2: HALAMAN MANAJEMEN TASK, SHIFT & SCHEDULE (MODEL ADMINISTRATOR TABEL) */}
           {activeTab === 'manage' && canAccessManagement && (
+            isWorkspaceLoading ? (
+              <div className={styles.workspaceWrapper}>
+                <div className={styles.emptyScheduleBox}>
+                  <p className={styles.emptyScheduleText}>Memuat data manajemen tugas &amp; shift...</p>
+                </div>
+              </div>
+            ) : (
             <ManagementModule
               activeSubTab={manageSubTab}
               onChangeSubTab={setManageSubTab}
@@ -2003,10 +2045,18 @@ function TasksPageContent() {
               onDeleteSchedule={handleDeleteSchedule}
               onConvertScheduleToTask={handleConvertScheduleToTask}
             />
+            )
           )}
 
           {/* TAB 3: LAPORAN TASK PER DIVISI & PIC */}
           {activeTab === 'reports' && canViewReports && (
+            isWorkspaceLoading ? (
+              <div className={styles.workspaceWrapper}>
+                <div className={styles.emptyScheduleBox}>
+                  <p className={styles.emptyScheduleText}>Memuat laporan kinerja tugas...</p>
+                </div>
+              </div>
+            ) : (
             <TaskReportsModule
               tasks={tasks}
               shifts={shifts}
@@ -2016,6 +2066,7 @@ function TasksPageContent() {
               resolveDivisionLabel={resolveDivisionLabel}
               onSelectTask={handleOpenDetailTask}
             />
+            )
           )}
 
           {/* TAB 4: PACKING */}
