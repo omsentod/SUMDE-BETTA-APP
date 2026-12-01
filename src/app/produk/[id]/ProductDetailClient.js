@@ -443,6 +443,7 @@ export default function ProductDetailClient() {
     const canBuy = !product.isSold && product.quantity > 0;
     const activeMedia = gallery[idx] || (gallery[0] || { type: 'image', url: product.image });
     const hasMultiple = gallery.length > 1;
+    const isVideoSlide = activeMedia?.type === 'video';
 
     const goTo = (dir) => {
         const n = gallery.length;
@@ -490,16 +491,16 @@ export default function ProductDetailClient() {
                         {/* Media gallery — geser sesuai urutan yang di-set admin (foto + video) */}
                         <div className={styles.galleryColumn}>
                             <div
-                                className={`${styles.imageFrame} ${product.isPremium ? styles.imageFrameVip : ''}`}
+                                className={`${styles.imageFrame} ${product.isPremium ? styles.imageFrameVip : ''} ${isVideoSlide ? styles.imageFrameVideo : ''}`}
                                 onTouchStart={onTouchStart}
                                 onTouchEnd={onTouchEnd}
                                 onClick={() => {
-                                    if (activeMedia?.type !== 'video') {
+                                    if (!isVideoSlide) {
                                         setIsZoomOpen(true);
                                     }
                                 }}
                             >
-                                {activeMedia?.type === 'video' ? (
+                                {isVideoSlide ? (
                                     <div className={styles.videoEmbedWrapper}>
                                         {activeMedia.ytId ? (
                                             <iframe

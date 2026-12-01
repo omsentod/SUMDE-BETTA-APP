@@ -74,15 +74,20 @@
     margin: 0 auto;
     border-radius: 16px;
     overflow: hidden;
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
+    isolation: isolate;
+    background: transparent;
+    border: none;
+    box-shadow: none;
     /* Izinkan scroll vertikal halaman, tapi swipe horizontal jadi ganti foto. */
     touch-action: pan-y;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: zoom-in;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+}
+
+.imageFrameVideo {
+    cursor: default;
 }
 
 .zoomBtn {
@@ -168,9 +173,9 @@
 .thumbStrip {
     display: flex;
     gap: 0.6rem;
-    margin-top: 0.85rem;
+    margin: 0.85rem auto 0;
     overflow-x: auto;
-    max-width: 100%;
+    max-width: 580px;
     width: 100%;
     min-width: 0;
     padding-bottom: 6px;
@@ -193,7 +198,7 @@
     border-radius: 10px;
     overflow: hidden;
     border: 2px solid transparent;
-    background: var(--bg-card);
+    background: transparent;
     padding: 0;
     cursor: pointer;
     opacity: 0.6;
@@ -209,8 +214,8 @@
 }
 
 .image {
-    object-fit: contain;
-    padding: 0.5rem;
+    object-fit: cover;
+    padding: 0;
     transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -225,7 +230,8 @@
     position: relative;
     width: 100%;
     height: 100%;
-    background: #000;
+    background: transparent;
+    border-radius: inherit;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -236,8 +242,10 @@
     width: 100%;
     height: 100%;
     border: none;
-    background: #000;
-    object-fit: contain;
+    border-radius: inherit;
+    background: transparent;
+    object-fit: cover;
+    display: block;
 }
 
 .videoThumbWrap {
@@ -411,9 +419,6 @@
     .imageFrame {
         max-width: 100%;
         border-radius: 14px;
-    }
-    .image {
-        padding: 0.35rem;
     }
     .zoomBtn {
         top: 10px;
@@ -1715,15 +1720,14 @@
 
 /* --- VIP Media Gallery Showcase Frame --- */
 .imageFrameVip {
-    background: radial-gradient(ellipse 90% 70% at 50% 10%, rgba(245, 158, 11, 0.14), transparent 70%),
-                linear-gradient(180deg, #12121c 0%, #08080c 100%) !important;
-    border: 1px solid rgba(245, 158, 11, 0.4) !important;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 25px rgba(245, 158, 11, 0.15) !important;
+    background: transparent;
+    border: none;
+    box-shadow: none;
 }
 
 .imageFrameVip:hover {
-    border-color: #fbbf24 !important;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 35px rgba(245, 158, 11, 0.25) !important;
+    border: none;
+    box-shadow: none;
 }
 
 /* --- VIP Thumbnail Strip --- */
@@ -1732,8 +1736,8 @@
 }
 
 .thumbVip {
-    background: #101018 !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    background: transparent !important;
+    border: 2px solid transparent !important;
 }
 
 .thumbVip:hover {

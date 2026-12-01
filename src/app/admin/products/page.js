@@ -14,6 +14,7 @@ import { canUser, getFirstAccessibleAdminRoute } from '@/lib/permission-utils';
 import { parseYouTubeId } from '@/lib/productImages';
 import AdminCheckbox from '@/components/admin/AdminCheckbox';
 import styles from '../dashboard/adminDashboard.module.css';
+import pageStyles from './products.module.css';
 
 const DEFAULT_GRADES = ['COMP', 'COMPETITION', 'A', 'B', 'C'];
 
@@ -85,6 +86,27 @@ function getSubCategoryIcon(slug = '', name = '', customImage = null) {
 
 const formatCurrency = (v) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(v);
+
+function getProductVariantSummary(product) {
+  if (Array.isArray(product?.variants) && product.variants.length > 0) {
+    return product.variants.map((v) => {
+      const unit = getVariantUnitCount(v);
+      const bundle = isBundleVariant(v);
+      const extra = [
+        bundle ? 'Paket' : null,
+        unit > 1 ? `${unit} ekor` : null,
+        v.price ? formatCurrency(v.price) : null,
+      ].filter(Boolean);
+      return `${v.size} (${v.stock}${extra.length > 0 ? ' • ' + extra.join(' • ') : ''})`;
+    });
+  }
+  try {
+    const s = typeof product?.sizes === 'string' ? JSON.parse(product.sizes) : product?.sizes;
+    return Array.isArray(s) ? s.map((x) => `${x.size} (${x.quantity})`) : [];
+  } catch {
+    return [];
+  }
+}
 
 function AdminProductsInner() {
   const { currentUser, isLoading: authLoading } = useAuth();
@@ -858,16 +880,117 @@ function AdminProductsInner() {
   }
 
   const isModalOpen = isAddOpen || isEditOpen;
+  const hasActiveFilter = Boolean(
+    search.trim() ||
+    categoryFilter !== 'All' ||
+    stockFilter !== 'All' ||
+    selectedDeptId !== 'all' ||
+    selectedSubCatId !== 'all' ||
+    selectedProdCatId !== 'all'
+  );
+
+  const resetFilters = () => {
+    setSearch('');
+    setCategoryFilter('All');
+    setStockFilter('All');
+    setSelectedDeptId('all');
+    setSelectedSubCatId('all');
+    setSelectedProdCatId('all');
+  };
+
+  const getEmptyStateCopy = () => {
+    if (search.trim()) {
+      return {
+        title: 'Produk Tidak Ditemukan',
+        desc: `Tidak ada produk yang cocok dengan kata kunci "${search.trim()}".`,
+      };
+    }
+    if (stockFilter === 'Sold') {
+      return {
+        title: 'Tidak Ada Produk Habis',
+        desc: 'Seluruh produk pada filter ini masih memiliki stok tersedia.',
+      };
+    }
+    if (stockFilter === 'LowStock') {
+      return {
+        title: 'Tidak Ada Stok Menipis',
+        desc: 'Belum ada produk dengan sisa stok 1–2 pada filter ini.',
+      };
+    }
+    if (stockFilter === 'Ready') {
+      return {
+        title: 'Tidak Ada Produk Ready',
+        desc: 'Tidak ada produk berstatus tersedia pada filter yang dipilih.',
+      };
+    }
+    if (hasActiveFilter) {
+      return {
+        title: 'Produk Tidak Ditemukan',
+        desc: 'Belum ada produk yang cocok dengan departemen atau kategori yang dipilih.',
+      };
+    }
+    return {
+      title: 'Belum Ada Produk',
+      desc: 'Katalog produk aktif masih kosong. Tambahkan produk pertama untuk mulai berjualan.',
+    };
+  };
+
+  const renderProductTags = (product) => (
+    <div className={pageStyles.tagRow}>
+      {selectedDeptId === 'all' && (
+        <span className={product.department?.isLiveFish === false ? pageStyles.typeTagGoods : pageStyles.typeTagLive}>
+          {product.department?.name || 'Ikan Hias'}
+        </span>
+      )}
+      {product.isDailyDrop && (
+        <span className={pageStyles.tagDrop}>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg>
+          Drop {product.dropNumber || '24 Jam'}
+          {product.bookedBy ? ` (@${product.bookedBy})` : ''}
+        </span>
+      )}
+      {product.isPremium ? (
+        <span className={pageStyles.tagPremium}>Premium</span>
+      ) : (
+        <span className={pageStyles.tagRegular}>Reguler</span>
+      )}
+      {product.isWholesale && (
+        <span className={pageStyles.tagWholesale}>Partai</span>
+      )}
+    </div>
+  );
+
+  const renderStockPill = (product) => {
+    if (product.quantity > 0) {
+      return (
+        <span className={product.quantity <= 2 ? pageStyles.stockPillLow : pageStyles.stockPillOk}>
+          Stok: {product.quantity}
+        </span>
+      );
+    }
+    return <span className={pageStyles.stockPillOut}>Habis</span>;
+  };
+
+  const emptyStateCopy = getEmptyStateCopy();
 
   return (
-    <div className={styles.dashboardWrapper}>
+    <div className={pageStyles.pageWrapper}>
       <div className="container">
-        <div className={styles.dashboardHeader}>
-          <div>
-            <span className={styles.headerBadge}>Master Data</span>
-            <h1 className={styles.headerTitle}>Kelola Produk</h1>
+        {/* Compact Header */}
+        <div className={pageStyles.pageHeader}>
+          <div className={pageStyles.headerTitleGroup}>
+            <span className={pageStyles.headerEyebrow}>Master Data • Katalog</span>
+            <h1 className={pageStyles.headerTitle}>Daftar Produk</h1>
           </div>
-          <div className={styles.headerButtons}>
+          <div className={pageStyles.headerActions}>
+            <Link href="/admin/products/categories" className={pageStyles.btnOutlineCompact}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              </svg>
+              Departemen
+            </Link>
             <button
               type="button"
               onClick={() => {
@@ -878,12 +1001,12 @@ function AdminProductsInner() {
                   setIsSelectMode(true);
                 }
               }}
-              className={isSelectMode ? styles.selectActiveBtn : styles.outlineBtn}
+              className={isSelectMode ? pageStyles.btnSelectActive : pageStyles.btnOutlineCompact}
               title={isSelectMode ? 'Selesai memilih' : 'Pilih produk'}
             >
               {isSelectMode ? (
                 <>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="18" y1="6" x2="6" y2="18" />
                     <line x1="6" y1="6" x2="18" y2="18" />
                   </svg>
@@ -891,7 +1014,7 @@ function AdminProductsInner() {
                 </>
               ) : (
                 <>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="9 11 12 14 22 4" />
                     <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
                   </svg>
@@ -905,25 +1028,25 @@ function AdminProductsInner() {
                 type="button"
                 onClick={handleSyncSold}
                 disabled={isSyncingSold}
-                className={styles.outlineBtn}
+                className={pageStyles.btnOutlineCompact}
                 title="Hitung ulang jumlah terjual dan potong sisa stok dari riwayat transaksi sah"
               >
                 <svg
-                  width="15"
-                  height="15"
+                  width="14"
+                  height="14"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className={isSyncingSold ? styles.spinIcon : ''}
+                  className={isSyncingSold ? pageStyles.spinIcon : ''}
                 >
                   <polyline points="23 4 23 10 17 10" />
                   <polyline points="1 20 1 14 7 14" />
                   <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
                 </svg>
-                {isSyncingSold ? 'Menyinkronkan...' : 'Sinkron Terjual & Stok'}
+                {isSyncingSold ? 'Menyinkronkan...' : 'Sinkron Stok'}
               </button>
             )}
 
@@ -931,9 +1054,9 @@ function AdminProductsInner() {
               <button
                 type="button"
                 onClick={() => setIsBulkOpen(true)}
-                className={styles.outlineBtn}
+                className={pageStyles.btnOutlineCompact}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                   <polyline points="17 8 12 3 7 8" />
                   <line x1="12" y1="3" x2="12" y2="15" />
@@ -943,10 +1066,11 @@ function AdminProductsInner() {
             )}
             {canCreate && (
               <button
+                type="button"
                 onClick={openAdd}
-                className={styles.primaryBtn}
+                className={pageStyles.btnPrimaryCompact}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
@@ -956,208 +1080,228 @@ function AdminProductsInner() {
           </div>
         </div>
 
-        {/* Tingkat 1: Departemen Switcher Tabs */}
-        <div className={styles.deptBarWrapper}>
-          <div className={styles.deptTabsGroup}>
+        {/* 3-Tier Hierarchy Filter */}
+        <div className={pageStyles.hierarchySection}>
+          <div className={pageStyles.deptTabsRow}>
             <button
               type="button"
-              className={`${styles.deptTabBtn} ${selectedDeptId === 'all' ? styles.deptTabBtnActive : ''}`}
+              className={`${pageStyles.deptTabBtn} ${selectedDeptId === 'all' ? pageStyles.deptTabBtnActive : ''}`}
               onClick={() => {
                 setSelectedDeptId('all');
                 setSelectedSubCatId('all');
                 setSelectedProdCatId('all');
               }}
             >
-              <Image src="/img/tab-dept-all.svg" width={15} height={15} unoptimized alt="" className={styles.deptTabIcon} />
+              <Image src="/img/tab-dept-all.svg" width={14} height={14} unoptimized alt="" className={pageStyles.deptTabIcon} />
               Semua Departemen
-              <span className={styles.deptTabBadge}>{deptCounts.all || 0}</span>
+              <span className={pageStyles.deptTabBadge}>{deptCounts.all || 0}</span>
             </button>
             {departments.map((dept) => {
-              const count = dept._count?.products || 0;
+              const count = deptCounts[dept.id] ?? dept._count?.products ?? 0;
               const isActive = selectedDeptId === dept.id;
               const iconSrc = getDepartmentIcon(dept.slug, dept.isLiveFish, dept.icon);
               return (
                 <button
                   key={dept.id}
                   type="button"
-                  className={`${styles.deptTabBtn} ${isActive ? styles.deptTabBtnActive : ''}`}
+                  className={`${pageStyles.deptTabBtn} ${isActive ? pageStyles.deptTabBtnActive : ''}`}
                   onClick={() => {
                     setSelectedDeptId(dept.id);
                     setSelectedSubCatId('all');
                     setSelectedProdCatId('all');
                   }}
                 >
-                  <Image src={iconSrc} width={15} height={15} unoptimized alt="" className={styles.deptTabIcon} />
+                  <Image src={iconSrc} width={14} height={14} unoptimized alt="" className={pageStyles.deptTabIcon} />
                   {dept.name}
-                  <span className={styles.deptTabBadge}>{count}</span>
+                  <span className={pageStyles.deptTabBadge}>{count}</span>
                 </button>
               );
             })}
           </div>
+
+          {activeDept && activeDept.subCategories && activeDept.subCategories.length > 0 && (
+            <div className={pageStyles.subCatChipsBar}>
+              <button
+                type="button"
+                className={`${pageStyles.subCatChip} ${selectedSubCatId === 'all' ? pageStyles.subCatChipActive : ''}`}
+                onClick={() => {
+                  setSelectedSubCatId('all');
+                  setSelectedProdCatId('all');
+                }}
+              >
+                <Image src="/img/tab-dept-all.svg" width={13} height={13} unoptimized alt="" className={pageStyles.subCatChipIcon} />
+                Semua {activeDept.name}
+              </button>
+              {activeDept.subCategories.map((sub) => {
+                const isActive = selectedSubCatId === sub.id;
+                const count = sub._count?.products || 0;
+                const subIcon = getSubCategoryIcon(sub.slug, sub.name, sub.image);
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    className={`${pageStyles.subCatChip} ${isActive ? pageStyles.subCatChipActive : ''}`}
+                    onClick={() => {
+                      setSelectedSubCatId(sub.id);
+                      setSelectedProdCatId('all');
+                    }}
+                  >
+                    {subIcon && <Image src={subIcon} width={13} height={13} unoptimized alt="" className={pageStyles.subCatChipIcon} />}
+                    {sub.name}
+                    <span className={pageStyles.subCatChipBadge}>({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeSubCat && activeSubCat.categories && activeSubCat.categories.length > 0 && (
+            <div className={pageStyles.subCatChipsBar}>
+              <button
+                type="button"
+                className={`${pageStyles.subCatChip} ${selectedProdCatId === 'all' ? pageStyles.subCatChipActive : ''}`}
+                onClick={() => setSelectedProdCatId('all')}
+              >
+                Semua {activeSubCat.name}
+              </button>
+              {activeSubCat.categories.map((cat) => {
+                const isActive = selectedProdCatId === cat.id;
+                const count = cat._count?.products || 0;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={`${pageStyles.subCatChip} ${isActive ? pageStyles.subCatChipActive : ''}`}
+                    onClick={() => setSelectedProdCatId(cat.id)}
+                  >
+                    {cat.name}
+                    {count > 0 && <span className={pageStyles.subCatChipBadge}>({count})</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Tingkat 2: Jenis / Kategori Filter Chips (ketika departemen spesifik dipilih) */}
-        {activeDept && activeDept.subCategories && activeDept.subCategories.length > 0 && (
-          <div className={styles.subCatChipsBar}>
-            <button
-              type="button"
-              className={`${styles.subCatChip} ${selectedSubCatId === 'all' ? styles.subCatChipActive : ''}`}
-              onClick={() => {
-                setSelectedSubCatId('all');
-                setSelectedProdCatId('all');
-              }}
-            >
-              <Image src="/img/tab-dept-all.svg" width={14} height={14} unoptimized alt="" className={styles.subCatChipIcon} />
-              Semua {activeDept.name}
-            </button>
-            {activeDept.subCategories.map((sub) => {
-              const isActive = selectedSubCatId === sub.id;
-              const count = sub._count?.products || 0;
-              const subIcon = getSubCategoryIcon(sub.slug, sub.name, sub.image);
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  className={`${styles.subCatChip} ${isActive ? styles.subCatChipActive : ''}`}
-                  onClick={() => {
-                    setSelectedSubCatId(sub.id);
-                    setSelectedProdCatId('all');
-                  }}
-                >
-                  {subIcon && <Image src={subIcon} width={14} height={14} unoptimized alt="" className={styles.subCatChipIcon} />}
-                  {sub.name}
-                  <span className={styles.subCatChipBadge}>({count})</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Tingkat 3: Sub-Kategori Filter Chips (ketika jenis spesifik yang punya sub-kategori dipilih) */}
-        {activeSubCat && activeSubCat.categories && activeSubCat.categories.length > 0 && (
-          <div className={styles.subCatChipsBar}>
-            <button
-              type="button"
-              className={`${styles.subCatChip} ${selectedProdCatId === 'all' ? styles.subCatChipActive : ''}`}
-              onClick={() => setSelectedProdCatId('all')}
-            >
-              Semua {activeSubCat.name}
-            </button>
-            {activeSubCat.categories.map((cat) => {
-              const isActive = selectedProdCatId === cat.id;
-              const count = cat._count?.products || 0;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={`${styles.subCatChip} ${isActive ? styles.subCatChipActive : ''}`}
-                  onClick={() => setSelectedProdCatId(cat.id)}
-                >
-                  {cat.name}
-                  {count > 0 && <span className={styles.subCatChipBadge}>({count})</span>}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className={styles.controlBar}>
-          <div className={styles.searchBox}>
-            <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        {/* Compact Toolbar */}
+        <div className={pageStyles.toolbar}>
+          <div className={pageStyles.searchWrap}>
+            <svg className={pageStyles.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
             <input
               type="text"
-              placeholder="Cari nama produk, jenis, atau sub-kategori..."
+              placeholder="Cari produk, merk, atau kategori..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className={styles.searchInput}
+              className={pageStyles.searchInputCompact}
             />
           </div>
-          <div className={styles.filterGroup}>
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className={styles.selectInput}>
+          <div className={pageStyles.filterGroup}>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className={pageStyles.filterSelectCompact}
+              aria-label="Filter sub-kategori"
+            >
               <option value="All">Semua Sub-Kategori</option>
               {filterTier3Options.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-            <select value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} className={styles.selectInput}>
+            <select
+              value={stockFilter}
+              onChange={(e) => setStockFilter(e.target.value)}
+              className={pageStyles.filterSelectCompact}
+              aria-label="Filter status stok"
+            >
               <option value="All">Semua Status Stok</option>
               <option value="Ready">Tersedia (Ready)</option>
               <option value="LowStock">Stok Menipis (≤ 2)</option>
               <option value="Sold">Terjual / Habis</option>
             </select>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className={pageStyles.btnOutlineCompact}
+              >
+                Reset
+              </button>
+            )}
           </div>
         </div>
 
         {productsLoading ? (
-          <div className={styles.tableCard} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
-            <p>Memuat produk...</p>
+          <div className={pageStyles.emptyCard}>
+            <p className={pageStyles.emptyDesc}>Memuat daftar produk...</p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className={styles.tableCard} style={{ padding: '3.5rem 1.5rem', textAlign: 'center', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
-            {search ? (
-              <>
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ opacity: 0.5, marginBottom: '0.25rem' }}>
-                  <circle cx="11" cy="11" r="8"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-                <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-main)', fontWeight: 600 }}>Pencarian Tidak Ditemukan</h3>
-                <p style={{ margin: 0, fontSize: '0.875rem' }}>Tidak ada produk yang cocok dengan pencarian &ldquo;{search}&rdquo;.</p>
-              </>
-            ) : (
-              <>
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ opacity: 0.5, marginBottom: '0.25rem' }}>
+          <div className={pageStyles.emptyCard}>
+            <svg className={pageStyles.emptyIcon} width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              {hasActiveFilter ? (
+                <>
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </>
+              ) : (
+                <>
                   <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                   <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
                   <line x1="12" y1="22.08" x2="12" y2="12" />
-                </svg>
-                <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-main)', fontWeight: 600 }}>Belum Ada Produk</h3>
-                <p style={{ margin: 0, fontSize: '0.875rem' }}>Katalog produk aktif masih kosong.</p>
-                {canCreate && (
-                  <button type="button" onClick={openAdd} className={styles.primaryBtn} style={{ marginTop: '0.5rem' }}>
-                    Tambah Produk
-                  </button>
-                )}
-              </>
-            )}
+                </>
+              )}
+            </svg>
+            <h3 className={pageStyles.emptyTitle}>{emptyStateCopy.title}</h3>
+            <p className={pageStyles.emptyDesc}>{emptyStateCopy.desc}</p>
+            {hasActiveFilter ? (
+              <button type="button" onClick={resetFilters} className={pageStyles.btnOutlineCompact}>
+                Reset Filter
+              </button>
+            ) : canCreate ? (
+              <button type="button" onClick={openAdd} className={pageStyles.btnPrimaryCompact}>
+                Tambah Produk
+              </button>
+            ) : null}
           </div>
         ) : (
           <>
             {isSelectMode && selectedIds.size > 0 && (
-              <div className={styles.bulkBar}>
-                <span className={styles.bulkBarCount}>{selectedIds.size} produk terpilih</span>
-
-
-                {canDelete && (
+              <div className={pageStyles.bulkBar}>
+                <div className={pageStyles.bulkBarLeft}>
+                  <span className={pageStyles.bulkBarCount}>{selectedIds.size} produk terpilih</span>
+                </div>
+                <div className={pageStyles.bulkBarActions}>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className={pageStyles.bulkBtnDanger}
+                      onClick={handleBulkDelete}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                      Hapus ({selectedIds.size})
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className={styles.bulkBtnDanger}
-                    onClick={handleBulkDelete}
+                    className={pageStyles.btnOutlineCompact}
+                    onClick={() => setSelectedIds(new Set())}
                   >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    </svg>
-                    Hapus ({selectedIds.size})
+                    Batal
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  className={styles.bulkBtnOutline}
-                  onClick={() => setSelectedIds(new Set())}
-                >
-                  Batal
-                </button>
+                </div>
               </div>
             )}
 
-            <div className={styles.tableCard}>
-              <table className={styles.dataTable}>
+            {/* Desktop: Compact Table */}
+            <div className={pageStyles.desktopTableWrap}>
+              <table className={pageStyles.compactTable}>
                 <thead>
                   <tr>
                     {isSelectMode && (
-                      <th className={styles.thSelectCol}>
+                      <th className={pageStyles.thSelectCol}>
                         <AdminCheckbox
                           checked={filtered.length > 0 && filtered.every((p) => selectedIds.has(p.id))}
                           onChange={(e) => {
@@ -1175,219 +1319,263 @@ function AdminProductsInner() {
                         />
                       </th>
                     )}
-                    <th className={styles.thIndex}>No.</th>
-                    <th className={styles.hideOnMobile}>Gambar</th>
-                    <th>Nama Produk</th>
-                    <th className={styles.hideOnMobile}>
-                      {activeDept?.isLiveFish === false ? 'Sub-Kategori & Merk' : 'Kategori & Ukuran'}
-                    </th>
-                    {activeDept?.isLiveFish === false && <th className={styles.hideOnMobile}>Berat</th>}
+                    <th className={pageStyles.thIdx}>No.</th>
+                    <th>Produk</th>
+                    <th>Kategori &amp; Varian</th>
+                    {activeDept?.isLiveFish === false && <th>Berat</th>}
                     <th>Harga</th>
-                    <th>Status Stok</th>
+                    <th>Stok</th>
                     <th>Terjual</th>
-                    <th style={{ textAlign: 'right' }}>Aksi</th>
+                    <th className={pageStyles.thRight}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((product, index) => (
-                    <tr key={product.id} className={styles.tableRow}>
-                      {isSelectMode && (
-                        <td className={styles.tdSelectCol} onClick={(e) => e.stopPropagation()}>
-                          <AdminCheckbox
-                            checked={selectedIds.has(product.id)}
-                            onChange={() => {
-                              setSelectedIds((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(product.id)) next.delete(product.id);
-                                else next.add(product.id);
-                                return next;
-                              });
-                            }}
-                            ariaLabel={`Pilih ${product.name}`}
-                          />
+                  {filtered.map((product, index) => {
+                    const variantSummary = getProductVariantSummary(product);
+                    const canRowClick = (canUpdate && !isSelectMode) || isSelectMode;
+                    const toggleSelected = () => {
+                      setSelectedIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(product.id)) next.delete(product.id);
+                        else next.add(product.id);
+                        return next;
+                      });
+                    };
+
+                    return (
+                      <tr
+                        key={product.id}
+                        className={canRowClick ? pageStyles.rowClickable : undefined}
+                        onClick={() => {
+                          if (isSelectMode) toggleSelected();
+                          else if (canUpdate) openEdit(product);
+                        }}
+                      >
+                        {isSelectMode && (
+                          <td className={pageStyles.tdSelectCol} onClick={(e) => e.stopPropagation()}>
+                            <AdminCheckbox
+                              checked={selectedIds.has(product.id)}
+                              onChange={toggleSelected}
+                              ariaLabel={`Pilih ${product.name}`}
+                            />
+                          </td>
+                        )}
+                        <td className={pageStyles.tdIdx}>{index + 1}</td>
+                        <td>
+                          <div className={pageStyles.itemIdentity}>
+                            <div className={pageStyles.productThumb}>
+                              {product.image ? (
+                                <Image src={product.image} alt={product.name} fill sizes="38px" className={pageStyles.productThumbImg} />
+                              ) : (
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                                  <circle cx="9" cy="9" r="2" />
+                                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                                </svg>
+                              )}
+                            </div>
+                            <div className={pageStyles.itemNameBlock}>
+                              <span className={pageStyles.itemName}>{product.name}</span>
+                              {renderProductTags(product)}
+                            </div>
+                          </div>
                         </td>
-                      )}
-                      <td className={styles.tdIndex}>{index + 1}</td>
-                      <td className={styles.hideOnMobile}>
-                        <div className={styles.productThumb}>
-                        {product.image ? (
-                          <Image src={product.image} alt={product.name} fill style={{ objectFit: 'cover' }} />
-                        ) : (
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'var(--border-color)', color: 'var(--text-muted)' }}>
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                              <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
-                              <circle cx="9" cy="9" r="2"/>
-                              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
-                            </svg>
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: '600' }}>
-                      <div>{product.name}</div>
-                      <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
-                        {selectedDeptId === 'all' && (
-                          <span className={product.department?.isLiveFish === false ? styles.cellTagGoods : styles.cellTagLive}>
-                            {product.department?.name || 'Ikan Hias'}
-                          </span>
-                        )}
-                        {product.isDailyDrop && (
-                          <span
-                            className={styles.badge}
-                            style={{
-                              fontSize: '0.7rem',
-                              background: 'rgba(0, 136, 204, 0.12)',
-                              color: '#0088cc',
-                              border: '1px solid rgba(0, 136, 204, 0.3)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.25rem',
-                            }}
-                          >
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                            </svg>
-                            Drop {product.dropNumber || '24 Jam'}
-                            {product.bookedBy && ` (Booked: @${product.bookedBy})`}
-                          </span>
-                        )}
-                        {product.isPremium ? (
-                          <span className={`${styles.badge} ${styles.badgeWarning}`} style={{ fontSize: '0.7rem' }}>
-                            ✦ Premium
-                          </span>
-                        ) : (
-                          <span className={styles.badge} style={{ fontSize: '0.7rem' }}>
-                            Reguler
-                          </span>
-                        )}
-                        {product.isWholesale && (
-                          <span
-                            className={styles.badge}
-                            style={{
-                              fontSize: '0.7rem',
-                              background: 'color-mix(in oklab, #10b981 15%, transparent)',
-                              color: '#10b981',
-                              border: '1px solid color-mix(in oklab, #10b981 30%, transparent)',
-                            }}
-                          >
-                            Partai
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className={styles.hideOnMobile}>
-                      {product.department?.isLiveFish === false ? (
-                        <div>
-                          <div style={{ fontWeight: 500 }}>
-                            {product.subCategory?.name || product.category || 'Peralatan'}
-                            {product.productCategory?.name ? ` • ${product.productCategory.name}` : ''}
-                          </div>
-                          {product.brand && (
-                            <div style={{ fontSize: '0.75rem', color: 'var(--primary)', marginTop: '0.15rem' }}>
-                              Merk: {product.brand}
+                        <td>
+                          {product.department?.isLiveFish === false ? (
+                            <div>
+                              <div className={pageStyles.catMain}>
+                                {product.subCategory?.name || product.category || 'Peralatan'}
+                                {product.productCategory?.name ? ` • ${product.productCategory.name}` : ''}
+                              </div>
+                              {product.brand && (
+                                <div className={pageStyles.catBrand}>Merk: {product.brand}</div>
+                              )}
+                            </div>
+                          ) : (
+                            <div>
+                              <div className={pageStyles.catMain}>
+                                {product.subCategory?.name ? `${product.subCategory.name} • ` : ''}
+                                {product.productCategory?.name || product.form}
+                              </div>
+                              {product.coloration && product.coloration !== 'Standard' && (
+                                <div className={pageStyles.catSubMeta}>{product.coloration}</div>
+                              )}
                             </div>
                           )}
-                        </div>
-                      ) : (
-                        <div>
-                          <div>
-                            {product.subCategory?.name ? `${product.subCategory.name} • ` : ''}
-                            {product.productCategory?.name || product.form}
-                          </div>
-                          {product.coloration && product.coloration !== 'Standard' && (
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{product.coloration}</div>
+                          {variantSummary.length > 0 && (
+                            <div className={pageStyles.variantSummary}>
+                              {variantSummary.join(', ')}
+                            </div>
                           )}
-                        </div>
-                      )}
-                      {(() => {
-                        const vList = (Array.isArray(product.variants) && product.variants.length > 0)
-                          ? product.variants.map((v) => {
-                              const unit = getVariantUnitCount(v);
-                              const bundle = isBundleVariant(v);
-                              const extra = [
-                                bundle ? 'Paket' : null,
-                                unit > 1 ? `${unit} ekor` : null,
-                                v.price ? formatCurrency(v.price) : null,
-                              ].filter(Boolean);
-                              return `${v.size} (${v.stock}${extra.length > 0 ? ' • ' + extra.join(' • ') : ''})`;
-                            })
-                          : (() => {
-                              try {
-                                const s = typeof product.sizes === 'string' ? JSON.parse(product.sizes) : product.sizes;
-                                return Array.isArray(s) ? s.map((x) => `${x.size} (${x.quantity})`) : [];
-                              } catch { return []; }
-                            })();
-                        if (vList.length === 0) return null;
-                        return (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                            {vList.join(', ')}
-                          </div>
-                        );
-                      })()}
-                    </td>
-                    {activeDept?.isLiveFish === false && (
-                      <td className={styles.hideOnMobile} style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        {product.weight ? `${product.weight} gr` : '1.000 gr'}
-                      </td>
-                    )}
-                    <td style={{ fontWeight: '600', whiteSpace: 'nowrap' }}>{formatCurrency(product.price)}</td>
-                    <td>
-                      {product.quantity > 0 ? (
-                        <span className={`${styles.badge} ${product.quantity <= 2 ? styles.badgeWarning : styles.badgeSuccess}`}>
-                          Stok: {product.quantity}
-                        </span>
-                      ) : (
-                        <span className={`${styles.badge} ${styles.badgeMuted}`}>Habis</span>
-                      )}
-                      {Array.isArray(originMap[product.id]) && originMap[product.id].length > 0 && (
-                        <div className={styles.originTraceList}>
-                          {originMap[product.id].slice(0, 2).map((inj) => (
-                            <span key={inj.id} className={styles.originTracePill}>
-                              +{inj.quantityInjected} Rak {inj.rackCode}
-                              {inj.sourcePondCode ? ` (${inj.sourcePondCode})` : ''}
-                              {inj.variantSize ? ` • ${inj.variantSize}` : ''}
-                            </span>
-                          ))}
-                          {originMap[product.id].length > 2 && (
-                            <span className={styles.originTraceMeta}>
-                              +{originMap[product.id].length - 2} asal lainnya
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <span className={styles.badge} style={{ background: 'var(--dropdown-bg)', border: '1px solid var(--border-color)', color: 'var(--text-main)', fontVariantNumeric: 'tabular-nums' }}>
-                        {product.soldCount || 0}
-                      </span>
-                    </td>
-                    <td>
-                      <div className={styles.actionGroup}>
-                        {canUpdate && (
-                          <button onClick={() => openEdit(product)} className={styles.iconBtn} title="Edit">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                            </svg>
-                          </button>
+                        </td>
+                        {activeDept?.isLiveFish === false && (
+                          <td className={pageStyles.weightCell}>
+                            {product.weight ? `${product.weight} gr` : '1.000 gr'}
+                          </td>
                         )}
-                        {canDelete && (
-                          <button onClick={() => askDelete(product)} className={`${styles.iconBtn} ${styles.iconBtnDanger}`} title="Hapus">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <polyline points="3 6 5 6 21 6"></polyline>
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                            </svg>
-                          </button>
+                        <td className={pageStyles.priceCell}>{formatCurrency(product.price)}</td>
+                        <td>
+                          {renderStockPill(product)}
+                          {Array.isArray(originMap[product.id]) && originMap[product.id].length > 0 && (
+                            <div className={pageStyles.originTraceList}>
+                              {originMap[product.id].slice(0, 2).map((inj) => (
+                                <span key={inj.id} className={pageStyles.originTracePill}>
+                                  +{inj.quantityInjected} Rak {inj.rackCode}
+                                  {inj.sourcePondCode ? ` (${inj.sourcePondCode})` : ''}
+                                  {inj.variantSize ? ` • ${inj.variantSize}` : ''}
+                                </span>
+                              ))}
+                              {originMap[product.id].length > 2 && (
+                                <span className={pageStyles.originTraceMeta}>
+                                  +{originMap[product.id].length - 2} asal lainnya
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span className={pageStyles.countPill}>{product.soldCount || 0}</span>
+                        </td>
+                        <td>
+                          <div className={pageStyles.actionRow} onClick={(e) => e.stopPropagation()}>
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={() => openEdit(product)}
+                                className={pageStyles.iconBtnCompact}
+                                title="Edit produk"
+                                aria-label={`Edit ${product.name}`}
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                </svg>
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => askDelete(product)}
+                                className={`${pageStyles.iconBtnCompact} ${pageStyles.iconBtnDanger}`}
+                                title="Hapus produk"
+                                aria-label={`Hapus ${product.name}`}
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile: Compact Row Cards (< 768px) */}
+            <div className={pageStyles.mobileListWrap}>
+              {filtered.map((product) => {
+                const variantSummary = getProductVariantSummary(product);
+                const toggleSelected = () => {
+                  setSelectedIds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(product.id)) next.delete(product.id);
+                    else next.add(product.id);
+                    return next;
+                  });
+                };
+
+                return (
+                  <div
+                    key={product.id}
+                    className={pageStyles.mobileRowCard}
+                    onClick={() => {
+                      if (isSelectMode) toggleSelected();
+                      else if (canUpdate) openEdit(product);
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (isSelectMode) toggleSelected();
+                        else if (canUpdate) openEdit(product);
+                      }
+                    }}
+                  >
+                    <div className={pageStyles.mobileRowMain}>
+                      {isSelectMode && (
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <AdminCheckbox
+                            checked={selectedIds.has(product.id)}
+                            onChange={toggleSelected}
+                            ariaLabel={`Pilih ${product.name}`}
+                          />
+                        </div>
+                      )}
+                      <div className={pageStyles.mobileThumb}>
+                        {product.image ? (
+                          <Image src={product.image} alt={product.name} fill sizes="44px" className={pageStyles.productThumbImg} />
+                        ) : (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                            <circle cx="9" cy="9" r="2" />
+                            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                          </svg>
                         )}
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+                      <div className={pageStyles.mobileRowInfo}>
+                        <span className={pageStyles.itemName}>{product.name}</span>
+                        <div className={pageStyles.mobilePriceRow}>
+                          <span className={pageStyles.mobilePrice}>{formatCurrency(product.price)}</span>
+                          {renderStockPill(product)}
+                          <span className={pageStyles.countPill}>Terjual {product.soldCount || 0}</span>
+                        </div>
+                        {renderProductTags(product)}
+                        {variantSummary.length > 0 && (
+                          <div className={pageStyles.variantSummary}>
+                            {variantSummary.join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className={pageStyles.mobileRowRight} onClick={(e) => e.stopPropagation()}>
+                      {canUpdate && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(product)}
+                          className={pageStyles.iconBtnCompact}
+                          aria-label={`Edit ${product.name}`}
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                          </svg>
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => askDelete(product)}
+                          className={`${pageStyles.iconBtnCompact} ${pageStyles.iconBtnDanger}`}
+                          aria-label={`Hapus ${product.name}`}
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
 
       </div>
 
