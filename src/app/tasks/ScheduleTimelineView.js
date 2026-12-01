@@ -2,7 +2,8 @@
 
 import { useMemo } from 'react';
 import { getNextStepTaskStatus } from '@/lib/taskValidation';
-import UserAvatar from '@/components/UserAvatar';
+import { applyRoleColorRef } from '@/lib/taskConstants';
+import TaskPicStack from './TaskPicStack';
 import styles from './tasks.module.css';
 
 function extractHHmm(str) {
@@ -40,6 +41,7 @@ export default function ScheduleTimelineView({
   tasks,
   shifts,
   resolveDivisionLabel,
+  resolveDivisionColor,
   onSelectTask,
   onToggleComplete,
 }) {
@@ -168,7 +170,19 @@ export default function ScheduleTimelineView({
             {task.title}
           </div>
           <div className={styles.timelineMetaLine}>
-            <span className={styles.badgeCategory}>{resolveDivisionLabel(task.division)}</span>
+            {(() => {
+              const divColor = resolveDivisionColor ? resolveDivisionColor(task.division) : null;
+              return (
+                <span
+                  ref={applyRoleColorRef(divColor)}
+                  className={`${styles.badgeCategory} ${
+                    divColor ? styles.badgeDivisionRole : ''
+                  }`}
+                >
+                  {resolveDivisionLabel(task.division)}
+                </span>
+              );
+            })()}
             {task.taskType === 'ADHOC' ? (
               <span className={styles.badgeAdhoc}>Dadakan</span>
             ) : (
@@ -179,10 +193,11 @@ export default function ScheduleTimelineView({
         </div>
 
         <div className={styles.timelineRightCol}>
-          <div className={styles.picBadge}>
-            <UserAvatar user={task.assignedTo} size="xs" fallback={task.assignedTo?.initial || 'TF'} />
-            <span className={styles.picName}>{task.assignedTo?.name}</span>
-          </div>
+          <TaskPicStack
+            users={task.assignedUsers}
+            fallbackUser={task.assignedTo}
+            size="xs"
+          />
           <span
             className={`${styles.statusPill} ${
               isDone

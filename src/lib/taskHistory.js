@@ -3,6 +3,10 @@ import {
   LEGACY_DIVISION_LABELS,
 } from './taskConstants.js';
 import {
+  collectAssigneeUserIdsFromRecords,
+  extractAssignedUsersFromRecord,
+} from './taskValidation.js';
+import {
   classifyReportEntryStatus,
   countDaysInclusive,
   evaluateTaskInRange,
@@ -35,12 +39,23 @@ export function formatShortTrendLabel(dateKey) {
 export function buildLogSnapshotData(task, logDate, actorUserId = null) {
   const shiftName = task.shift?.name || null;
   const cutoffMeta = resolveTaskCutoffMeta(task);
-  const assignedName = task.assignedName || task.assignedTo?.name || 'Tim Farm';
-  const assignedRole = task.assignedRole || task.assignedTo?.role || 'Staf Farm';
+  const assignedUsers = extractAssignedUsersFromRecord(task);
+  const primary = assignedUsers[0];
+  const assignedName = primary?.name || task.assignedName || task.assignedTo?.name || 'Staf Farm';
+  const assignedRole =
+    primary?.roleLabel || task.assignedRole || task.assignedTo?.role || 'Staf Farm';
   const assignedInitial =
-    task.assignedInitial || task.assignedTo?.initial || computeInitials(assignedName);
-  const assignedAvatarUrl = task.assignedAvatarUrl ?? task.assignedTo?.avatarUrl ?? null;
-  const assignedId = task.assignedId ?? task.assignedTo?.id ?? null;
+    primary?.initial ||
+    task.assignedInitial ||
+    task.assignedTo?.initial ||
+    computeInitials(assignedName);
+  const assignedAvatarUrl =
+    primary?.avatarUrl ?? task.assignedAvatarUrl ?? task.assignedTo?.avatarUrl ?? null;
+  const assignedId =
+    (primary?.id && primary.id !== 'staff-custom' ? primary.id : null) ??
+    task.assignedId ??
+    task.assignedTo?.id ??
+    null;
 
   return {
     taskId: task.id,
@@ -55,6 +70,7 @@ export function buildLogSnapshotData(task, logDate, actorUserId = null) {
     assignedRole,
     assignedInitial,
     assignedAvatarUrl,
+    assignedUsersJson: assignedUsers,
     shiftId: task.shiftId || null,
     shiftName,
     shiftEndTime: cutoffMeta.shiftEndTime,
@@ -94,6 +110,7 @@ export async function upsertTaskExecutionLog(
       assignedRole: snapshot.assignedRole,
       assignedInitial: snapshot.assignedInitial,
       assignedAvatarUrl: snapshot.assignedAvatarUrl,
+      assignedUsersJson: snapshot.assignedUsersJson,
       shiftId: snapshot.shiftId,
       shiftName: snapshot.shiftName,
       shiftEndTime: snapshot.shiftEndTime,
@@ -203,9 +220,8 @@ function makeEntryFromTask(
   nowWibMinutes,
   isCarryOverPastAdhoc = false
 ) {
-  const avatar =
-    (task.assignedId && avatarMap.get(task.assignedId)) ?? task.assignedAvatarUrl ?? null;
-  const assignedName = task.assignedName || 'Tim Farm';
+  const assignedUsers = extractAssignedUsersFromRecord(task, avatarMap);
+  const primary = assignedUsers[0];
   const cutoffMeta = resolveTaskCutoffMeta(task);
   const createdKey = toWibDateKey(task.createdAt);
 
@@ -232,13 +248,8 @@ function makeEntryFromTask(
       scheduleTime: cutoffMeta.scheduleTime,
       completedAt: effectiveStatus === 'COMPLETED' ? task.completedAt || null : null,
       createdAt: task.createdAt ? new Date(task.createdAt).toISOString() : null,
-      assignedTo: {
-        id: task.assignedId || 'staff-custom',
-        name: assignedName,
-        role: task.assignedRole || 'Staf Farm',
-        initial: task.assignedInitial || computeInitials(assignedName),
-        avatarUrl: avatar,
-      },
+      assignedTo: primary,
+      assignedUsers,
       source,
     },
     todayKey,
@@ -247,9 +258,18 @@ function makeEntryFromTask(
 }
 
 function makeEntryFromLog(log, liveTask, avatarMap, todayKey, nowWibMinutes) {
-  const avatar =
-    (log.assignedId && avatarMap.get(log.assignedId)) ?? log.assignedAvatarUrl ?? null;
-  const assignedName = log.assignedName || 'Tim Farm';
+  const logUsers = Array.isArray(log.assignedUsersJson) && log.assignedUsersJson.length > 0
+    ? log.assignedUsersJson
+    : liveTask?.assignedUsersJson &&
+      log.assignedId &&
+      liveTask.assignedId === log.assignedId
+    ? liveTask.assignedUsersJson
+    : null;
+  const assignedUsers = extractAssignedUsersFromRecord(
+    { ...log, assignedUsersJson: logUsers },
+    avatarMap
+  );
+  const primary = assignedUsers[0];
   const cutoffMeta = resolveTaskCutoffMeta({
     dueDate: log.dueDate || liveTask?.dueDate,
     routineSchedule: liveTask?.routineSchedule,
@@ -280,13 +300,8 @@ function makeEntryFromLog(log, liveTask, avatarMap, todayKey, nowWibMinutes) {
       scheduleTime: cutoffMeta.scheduleTime,
       completedAt: log.status === 'COMPLETED' ? log.completedAt || null : null,
       createdAt: log.createdAt ? new Date(log.createdAt).toISOString() : null,
-      assignedTo: {
-        id: log.assignedId || 'staff-custom',
-        name: assignedName,
-        role: log.assignedRole || 'Staf Farm',
-        initial: log.assignedInitial || computeInitials(assignedName),
-        avatarUrl: avatar,
-      },
+      assignedTo: primary,
+      assignedUsers,
       source: 'LOG',
     },
     todayKey,
@@ -296,8 +311,16 @@ function makeEntryFromLog(log, liveTask, avatarMap, todayKey, nowWibMinutes) {
 
 function matchesDimensionFilters(entry, { division, pic, shift, taskType }) {
   if (division !== 'ALL' && entry.division !== division) return false;
-  if (pic !== 'ALL' && (entry.assignedTo?.id || entry.assignedTo?.name) !== pic) {
-    return false;
+  if (pic !== 'ALL') {
+    const entryUsers =
+      Array.isArray(entry.assignedUsers) && entry.assignedUsers.length > 0
+        ? entry.assignedUsers
+        : entry.assignedTo
+        ? [entry.assignedTo]
+        : [];
+    if (!entryUsers.some((u) => (u.id || u.name) === pic)) {
+      return false;
+    }
   }
   if (shift !== 'ALL') {
     if (shift === 'NONE' && entry.shiftId) return false;
@@ -388,12 +411,7 @@ export async function buildTaskReportPayload(
 
   const liveTaskById = new Map(allTasks.map((t) => [t.id, t]));
 
-  const userIds = Array.from(
-    new Set([
-      ...allTasks.map((t) => t.assignedId).filter((id) => id && !id.startsWith('staff-')),
-      ...allLogs.map((l) => l.assignedId).filter((id) => id && !id.startsWith('staff-')),
-    ])
-  );
+  const userIds = collectAssigneeUserIdsFromRecords([...allTasks, ...allLogs]);
   const liveUsers =
     userIds.length > 0
       ? await prisma.user.findMany({

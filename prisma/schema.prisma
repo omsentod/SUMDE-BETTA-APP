@@ -508,12 +508,18 @@ model ChatSetting {
 }
 
 model OrderAutomationSetting {
-  id                   String   @id @default("default")
-  packingSlotsJson     Json
-  dailyCutoffTime      String   @default("15:00")
-  enableCutoffRollover Boolean  @default(true)
-  updatedById          String?
-  updatedAt            DateTime @updatedAt
+  id                     String   @id @default("default")
+  packingSlotsJson       Json
+  dailyCutoffTime        String   @default("15:00")
+  enableCutoffRollover   Boolean  @default(true)
+  printDivision          String?
+  printAssigneeId        String?
+  printAssigneeIdsJson   Json?
+  packingDivision        String?
+  packingAssigneeId      String?
+  packingAssigneeIdsJson Json?
+  updatedById            String?
+  updatedAt              DateTime @updatedAt
 }
 
 model FarmShift {
@@ -566,6 +572,7 @@ model FarmTask {
   assignedRole      String?
   assignedInitial   String?
   assignedAvatarUrl String?    @db.Text
+  assignedUsersJson Json?
   location          String?
   actionRoute     String?
   actionLabel     String?
@@ -604,6 +611,7 @@ model FarmTaskLog {
   assignedRole       String?
   assignedInitial    String?
   assignedAvatarUrl  String?   @db.Text
+  assignedUsersJson  Json?
   shiftId            String?
   shiftName          String?
   shiftEndTime       String?

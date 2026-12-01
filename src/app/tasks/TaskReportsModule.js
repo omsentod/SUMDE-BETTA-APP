@@ -46,6 +46,14 @@ const SORT_OPTIONS = [
   { id: 'RATE_DESC', label: 'Progres Tertinggi' },
 ];
 
+function getEntryAssignedUsers(entry) {
+  if (Array.isArray(entry?.assignedUsers) && entry.assignedUsers.length > 0) {
+    return entry.assignedUsers;
+  }
+  if (entry?.assignedTo) return [entry.assignedTo];
+  return [];
+}
+
 function sortSummaryRows(rows, sortBy) {
   const list = [...rows];
   list.sort((a, b) => {
@@ -194,7 +202,13 @@ function ReportTaskDrilldownList({
               const badge = getStatusPillMeta(canon);
               const metaParts = [];
               if (showDivisionInMeta) metaParts.push(resolveDivisionLabel(t.division));
-              if (showPicInMeta && t.assignedTo?.name) metaParts.push(t.assignedTo.name);
+              if (showPicInMeta) {
+                const picNames = getEntryAssignedUsers(t)
+                  .map((u) => u?.name)
+                  .filter(Boolean)
+                  .join(', ');
+                if (picNames) metaParts.push(picNames);
+              }
               if (dayCount > 1 && t.logDate) metaParts.push(formatDateKeyLabel(t.logDate));
               const timeProof = formatReportTimeProof(t);
 
@@ -319,9 +333,9 @@ export default function TaskReportsModule({
       tasks
         .map(
           (t) =>
-            `${t.id}:${t.status}:${t.priority}:${t.division}:${t.shiftId || ''}:${
-              t.assignedTo?.id || ''
-            }:${t.updatedAt || ''}`
+            `${t.id}:${t.status}:${t.priority}:${t.division}:${t.shiftId || ''}:${getEntryAssignedUsers(t)
+              .map((u) => u?.id || u?.name || '')
+              .join(',')}:${t.updatedAt || ''}`
         )
         .join('|'),
     [tasks]
@@ -396,7 +410,12 @@ export default function TaskReportsModule({
       const evalRes = evaluateTaskInRange(t, dateRange.fromKey, dateRange.toKey, todayKey);
       if (!evalRes.included) continue;
       if (filterDivision !== 'ALL' && t.division !== filterDivision) continue;
-      if (filterPic !== 'ALL' && (t.assignedTo?.id || t.assignedTo?.name) !== filterPic) continue;
+      if (
+        filterPic !== 'ALL' &&
+        !getEntryAssignedUsers(t).some((u) => (u.id || u.name) === filterPic)
+      ) {
+        continue;
+      }
       if (filterShift !== 'ALL') {
         if (filterShift === 'NONE' && t.shiftId) continue;
         if (filterShift !== 'NONE' && t.shiftId !== filterShift) continue;
@@ -622,33 +641,46 @@ export default function TaskReportsModule({
     const map = new Map();
 
     for (const t of activeEntries) {
-      const picKey = t.assignedTo?.id || t.assignedTo?.name || 'unassigned';
-      if (!map.has(picKey)) {
-        map.set(picKey, {
-          key: picKey,
-          user: t.assignedTo || { name: 'Belum Ditentukan', roleLabel: '-', initial: 'TF' },
-          total: 0,
-          todo: 0,
-          urgent: 0,
-          inProgress: 0,
-          completed: 0,
-          tasks: [],
-          divisionSet: new Set(),
-        });
+      const picList = getEntryAssignedUsers(t);
+      const targets =
+        picList.length > 0
+          ? picList
+          : [{ id: 'unassigned', name: 'Belum Ditentukan', roleLabel: '-', initial: 'TF' }];
+
+      const seenInTask = new Set();
+      for (const person of targets) {
+        const picKey = person?.id || person?.name || 'unassigned';
+        if (filterPic !== 'ALL' && picKey !== filterPic) continue;
+        if (seenInTask.has(picKey)) continue;
+        seenInTask.add(picKey);
+
+        if (!map.has(picKey)) {
+          map.set(picKey, {
+            key: picKey,
+            user: person || { name: 'Belum Ditentukan', roleLabel: '-', initial: 'TF' },
+            total: 0,
+            todo: 0,
+            urgent: 0,
+            inProgress: 0,
+            completed: 0,
+            tasks: [],
+            divisionSet: new Set(),
+          });
+        }
+        const entry = map.get(picKey);
+        entry.total += 1;
+        entry.tasks.push(t);
+        entry.divisionSet.add(t.division || 'internal');
+        const canon = t.canonicalStatus || getCanonicalTaskStatusKey(t);
+        if (canon === 'COMPLETED') entry.completed += 1;
+        else if (canon === 'IN_PROGRESS') entry.inProgress += 1;
+        else if (canon === 'URGENT') entry.urgent += 1;
+        else entry.todo += 1;
       }
-      const entry = map.get(picKey);
-      entry.total += 1;
-      entry.tasks.push(t);
-      entry.divisionSet.add(t.division || 'internal');
-      const canon = t.canonicalStatus || getCanonicalTaskStatusKey(t);
-      if (canon === 'COMPLETED') entry.completed += 1;
-      else if (canon === 'IN_PROGRESS') entry.inProgress += 1;
-      else if (canon === 'URGENT') entry.urgent += 1;
-      else entry.todo += 1;
     }
 
     return sortSummaryRows(Array.from(map.values()), picSortBy);
-  }, [activeEntries, picSortBy]);
+  }, [activeEntries, picSortBy, filterPic]);
 
   const picFilterOptions = useMemo(() => {
     const seen = new Map();
@@ -660,29 +692,34 @@ export default function TaskReportsModule({
       });
     }
     for (const t of tasks) {
-      const k = t.assignedTo?.id || t.assignedTo?.name;
-      if (!k) continue;
-      const existing = seen.get(k);
       const taskInDiv = filterDivision === 'ALL' || t.division === filterDivision;
-      if (!existing) {
-        seen.set(k, {
-          id: k,
-          name: t.assignedTo?.name || k,
-          matchesDivision: taskInDiv,
-        });
-      } else if (taskInDiv) {
-        existing.matchesDivision = true;
+      for (const u of getEntryAssignedUsers(t)) {
+        const k = u?.id || u?.name;
+        if (!k || k === 'unassigned') continue;
+        const existing = seen.get(k);
+        if (!existing) {
+          seen.set(k, {
+            id: k,
+            name: u?.name || k,
+            matchesDivision: taskInDiv,
+          });
+        } else if (taskInDiv) {
+          existing.matchesDivision = true;
+        }
       }
     }
     for (const e of activeEntries) {
-      const k = e.assignedTo?.id || e.assignedTo?.name;
-      if (!k) continue;
-      if (!seen.has(k)) {
-        seen.set(k, {
-          id: k,
-          name: e.assignedTo?.name || k,
-          matchesDivision: filterDivision === 'ALL' || e.division === filterDivision,
-        });
+      const entryInDiv = filterDivision === 'ALL' || e.division === filterDivision;
+      for (const u of getEntryAssignedUsers(e)) {
+        const k = u?.id || u?.name;
+        if (!k || k === 'unassigned') continue;
+        if (!seen.has(k)) {
+          seen.set(k, {
+            id: k,
+            name: u?.name || k,
+            matchesDivision: entryInDiv,
+          });
+        }
       }
     }
     return Array.from(seen.values()).sort((a, b) => {
@@ -826,12 +863,17 @@ export default function TaskReportsModule({
     const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = activeEntries.map((t) => {
       const canon = t.canonicalStatus || getCanonicalTaskStatusKey(t);
+      const picNamesCsv =
+        getEntryAssignedUsers(t)
+          .map((u) => u?.name)
+          .filter(Boolean)
+          .join(', ') || '-';
       return [
         periodDescription,
         t.logDate || dateRange.toKey,
         t.title,
         resolveDivisionLabel(t.division),
-        t.assignedTo?.name || '-',
+        picNamesCsv,
         t.taskType === 'ROUTINE' ? 'Rutin Harian' : 'Dadakan',
         t.priority,
         getCanonicalTaskStatusLabel(canon),

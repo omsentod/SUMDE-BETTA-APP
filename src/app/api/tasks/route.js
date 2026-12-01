@@ -5,16 +5,18 @@ import { toWibDateKey } from '@/lib/taskDates';
 import { syncDailyRoutineResetAndLogs, upsertTaskExecutionLog } from '@/lib/taskHistory';
 import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 import { broadcastTasksSync } from '@/lib/tasksRealtime';
+import { notifyTaskAssignees } from '@/lib/taskNotifications';
 import {
   ALLOWED_PRIORITIES,
   ALLOWED_TASK_STATUSES,
   ALLOWED_TASK_TYPES,
   badRequest,
+  collectAssigneeUserIdsFromRecords,
   formatTaskForUI,
   handleTaskApiError,
   isValidDivision,
   normalizeText,
-  resolveTaskAssignee,
+  resolveTaskAssignees,
   sanitizeActionRoute,
 } from '@/lib/taskValidation';
 
@@ -31,9 +33,7 @@ export async function GET(request) {
       orderBy: [{ orderIndex: 'asc' }, { createdAt: 'desc' }],
     });
 
-    const userIds = Array.from(
-      new Set(rows.map((r) => r.assignedId).filter((id) => id && !id.startsWith('staff-')))
-    );
+    const userIds = collectAssigneeUserIdsFromRecords(rows);
     const liveUsers =
       userIds.length > 0
         ? await prisma.user.findMany({
@@ -44,13 +44,7 @@ export async function GET(request) {
     const avatarMap = new Map(liveUsers.map((u) => [u.id, u.avatarUrl || null]));
 
     return NextResponse.json({
-      tasks: rows.map((row) =>
-        formatTaskForUI({
-          ...row,
-          assignedAvatarUrl:
-            (row.assignedId && avatarMap.get(row.assignedId)) ?? row.assignedAvatarUrl ?? null,
-        })
-      ),
+      tasks: rows.map((row) => formatTaskForUI(row, avatarMap)),
     });
   } catch (error) {
     return handleTaskApiError(error, 'GET /api/tasks');
@@ -94,7 +88,7 @@ export async function POST(request) {
       shiftId = shiftExists.id;
     }
 
-    const assignee = await resolveTaskAssignee(prisma, body);
+    const assignee = await resolveTaskAssignees(prisma, body);
 
     const dueDate = normalizeText(body.dueDate, 100) || null;
     const routineSchedule = normalizeText(body.routineSchedule, 120) || null;
@@ -127,6 +121,7 @@ export async function POST(request) {
         assignedRole: assignee.assignedRole,
         assignedInitial: assignee.assignedInitial,
         assignedAvatarUrl: assignee.assignedAvatarUrl,
+        assignedUsersJson: assignee.assignedUsersJson,
         location,
         actionRoute,
         actionLabel,
@@ -139,6 +134,15 @@ export async function POST(request) {
     });
 
     await upsertTaskExecutionLog(prisma, created, toWibDateKey(new Date()), session.id);
+    await notifyTaskAssignees({
+      task: created,
+      assignedUsers: assignee.assigneesList,
+      type: 'task.assigned',
+      title: `Tugas Baru: ${created.title}`,
+      body: `${created.dueDate || 'Jadwal fleksibel'} • ${created.location || 'Area Farm'}`,
+      link: `/tasks/${created.id}`,
+      excludeUserId: session.id,
+    });
     await broadcastTasksSync('tasks', 'created');
 
     return NextResponse.json({ task: formatTaskForUI(created) }, { status: 201 });

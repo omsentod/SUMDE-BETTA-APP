@@ -7,8 +7,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { canUser } from '@/lib/permission-utils';
 import { LEGACY_DIVISION_LABELS } from '@/lib/taskValidation';
-import UserAvatar from '@/components/UserAvatar';
+import { applyRoleColorRef } from '@/lib/taskConstants';
 import SubPageShell from '../SubPageShell';
+import TaskPicStack from '../TaskPicStack';
 import useTasksRealtime from '../useTasksRealtime';
 import styles from '../subpage.module.css';
 
@@ -163,11 +164,13 @@ function TaskDetailPageInner() {
     }
   };
 
+  const divObj = divisions.find((d) => d.id === task?.division);
   const divLabel =
-    divisions.find((d) => d.id === task?.division)?.label ||
+    divObj?.label ||
     LEGACY_DIVISION_LABELS[task?.division] ||
     task?.division ||
     'Internal';
+  const divColor = divObj?.color || null;
 
   const isDone = task?.status === 'COMPLETED';
   const isInProgress = task?.status === 'IN_PROGRESS';
@@ -211,6 +214,12 @@ function TaskDetailPageInner() {
         <>
           <section className={styles.surfaceCard}>
             <div className={styles.badgeRow}>
+              <span
+                ref={applyRoleColorRef(divColor)}
+                className={divColor ? styles.badgeDivisionRole : styles.pillNeutral}
+              >
+                {divLabel}
+              </span>
               <span className={task.taskType === 'ROUTINE' ? styles.pillNeutral : styles.pillDanger}>
                 {task.taskType === 'ROUTINE' ? 'Rutin Harian' : 'Dadakan'}
               </span>
@@ -234,14 +243,12 @@ function TaskDetailPageInner() {
             <div className={styles.metaGrid2}>
               <div className={styles.metaBox}>
                 <span className={styles.metaLabel}>Penanggung Jawab</span>
-                <div className={styles.badgeRow}>
-                  <UserAvatar
-                    user={task.assignedTo}
-                    size="xs"
-                    fallback={task.assignedTo?.initial || 'TF'}
-                  />
-                  <span className={styles.metaValue}>{task.assignedTo?.name}</span>
-                </div>
+                <TaskPicStack
+                  users={task.assignedUsers}
+                  fallbackUser={task.assignedTo}
+                  size="xs"
+                  variant="chips"
+                />
               </div>
               <div className={styles.metaBox}>
                 <span className={styles.metaLabel}>Waktu Pelaksanaan</span>

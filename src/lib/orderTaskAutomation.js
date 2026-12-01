@@ -7,7 +7,17 @@ import {
   toWibDateKey,
 } from '@/lib/taskDates';
 import { upsertTaskExecutionLog } from '@/lib/taskHistory';
-import { badRequest, computeInitials, TIME_24H_REGEX } from '@/lib/taskValidation';
+import { notifyTaskAssignees } from '@/lib/taskNotifications';
+import {
+  badRequest,
+  computeInitials,
+  isValidDivision,
+  LEGACY_DIVISION_LABELS,
+  MAX_TASK_ASSIGNEES,
+  normalizeText,
+  resolveTaskAssignees,
+  TIME_24H_REGEX,
+} from '@/lib/taskValidation';
 import { broadcastTasksSync } from '@/lib/tasksRealtime';
 
 const AUTO_PRINT_PREFIX = 'auto-order-print-';
@@ -17,6 +27,12 @@ export const DEFAULT_ORDER_AUTOMATION_SETTING = {
   packingSlots: ['08:00', '15:00'],
   dailyCutoffTime: '15:00',
   enableCutoffRollover: true,
+  printDivision: 'admin',
+  printAssigneeId: null,
+  printAssigneeIds: [],
+  packingDivision: null,
+  packingAssigneeId: null,
+  packingAssigneeIds: [],
 };
 
 function formatNowWibTime(now = new Date()) {
@@ -47,7 +63,32 @@ function normalizeTimeHHmm(raw) {
   return `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
 }
 
-export function normalizeOrderAutomationSetting(raw) {
+function sanitizeIndividualAssigneeId(raw) {
+  const clean = normalizeText(raw, 64);
+  if (!clean || clean.startsWith('staff-')) return null;
+  return clean;
+}
+
+function sanitizeIndividualAssigneeIds(rawArray, rawSingle) {
+  const seen = new Set();
+  const list = [];
+  const candidates = Array.isArray(rawArray)
+    ? rawArray
+    : rawSingle
+    ? [rawSingle]
+    : [];
+  for (const item of candidates) {
+    const clean = sanitizeIndividualAssigneeId(typeof item === 'string' ? item : String(item || ''));
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      list.push(clean);
+      if (list.length >= MAX_TASK_ASSIGNEES) break;
+    }
+  }
+  return list;
+}
+
+export function normalizeOrderAutomationSetting(raw, fallbackPackingDivision = null) {
   const sourceSlots = Array.isArray(raw?.packingSlots)
     ? raw.packingSlots
     : Array.isArray(raw?.packingSlotsJson)
@@ -79,10 +120,33 @@ export function normalizeOrderAutomationSetting(raw) {
       ? Boolean(raw.enableCutoffRollover)
       : DEFAULT_ORDER_AUTOMATION_SETTING.enableCutoffRollover;
 
+  const printDivision = normalizeText(raw?.printDivision, 64) || 'admin';
+  const printAssigneeIds = sanitizeIndividualAssigneeIds(
+    raw?.printAssigneeIds ?? raw?.printAssigneeIdsJson,
+    raw?.printAssigneeId
+  );
+  const printAssigneeId = printAssigneeIds[0] || null;
+
+  const packingDivision =
+    normalizeText(raw?.packingDivision, 64) ||
+    fallbackPackingDivision?.divisionSlug ||
+    null;
+  const packingAssigneeIds = sanitizeIndividualAssigneeIds(
+    raw?.packingAssigneeIds ?? raw?.packingAssigneeIdsJson,
+    raw?.packingAssigneeId
+  );
+  const packingAssigneeId = packingAssigneeIds[0] || null;
+
   return {
     packingSlots,
     dailyCutoffTime,
     enableCutoffRollover,
+    printDivision,
+    printAssigneeId,
+    printAssigneeIds,
+    packingDivision,
+    packingAssigneeId,
+    packingAssigneeIds,
     updatedAt: raw?.updatedAt ? new Date(raw.updatedAt).toISOString() : null,
   };
 }
@@ -94,10 +158,10 @@ export function parseOrderAutomationSettingInput(payload) {
 
   const rawSlots = payload.packingSlots;
   if (!Array.isArray(rawSlots) || rawSlots.length === 0) {
-    throw badRequest('Minimal satu jadwal jam kloter packing wajib diisi.');
+    throw badRequest('Minimal satu jadwal jam kloter wajib diisi.');
   }
   if (rawSlots.length > 6) {
-    throw badRequest('Maksimal 6 kloter packing per hari.');
+    throw badRequest('Maksimal 6 kloter per hari.');
   }
 
   const seen = new Set();
@@ -122,26 +186,163 @@ export function parseOrderAutomationSettingInput(payload) {
   const enableCutoffRollover =
     payload.enableCutoffRollover !== undefined ? Boolean(payload.enableCutoffRollover) : true;
 
+  const printDivision = normalizeText(payload.printDivision, 64) || 'admin';
+  const printAssigneeIds = sanitizeIndividualAssigneeIds(
+    payload.printAssigneeIds,
+    payload.printAssigneeId
+  );
+  const printAssigneeId = printAssigneeIds[0] || null;
+
+  const packingDivision = normalizeText(payload.packingDivision, 64) || null;
+  const packingAssigneeIds = sanitizeIndividualAssigneeIds(
+    payload.packingAssigneeIds,
+    payload.packingAssigneeId
+  );
+  const packingAssigneeId = packingAssigneeIds[0] || null;
+
   return {
     packingSlots: parsedSlots,
     dailyCutoffTime,
     enableCutoffRollover,
+    printDivision,
+    printAssigneeId,
+    printAssigneeIds,
+    packingDivision,
+    packingAssigneeId,
+    packingAssigneeIds,
+  };
+}
+
+async function validateConfiguredAssignees(prismaClient, assigneeIds, label) {
+  const cleanIds = Array.isArray(assigneeIds)
+    ? assigneeIds.filter((id) => id && !String(id).startsWith('staff-'))
+    : [];
+
+  if (cleanIds.length === 0) {
+    throw badRequest(`PIC untuk ${label} wajib memilih minimal 1 orang staf (bukan seluruh divisi/tim).`);
+  }
+  if (cleanIds.length > MAX_TASK_ASSIGNEES) {
+    throw badRequest(`Maksimal ${MAX_TASK_ASSIGNEES} PIC staf untuk ${label}.`);
+  }
+
+  const [users, roles] = await Promise.all([
+    prismaClient.user.findMany({
+      where: { id: { in: cleanIds } },
+      select: { id: true, name: true, role: true },
+    }),
+    prismaClient.role.findMany({
+      where: { slug: { not: 'customer' } },
+      select: { slug: true, permissions: true },
+    }),
+  ]);
+
+  const userMap = new Map(users.map((u) => [u.id, u]));
+  const activeRoles = new Set(
+    roles
+      .filter((r) => r.slug === 'admin' || (Array.isArray(r.permissions) && r.permissions.length > 0))
+      .map((r) => r.slug)
+  );
+
+  for (const id of cleanIds) {
+    const user = userMap.get(id);
+    if (!user) {
+      throw badRequest(`Salah satu PIC staf untuk ${label} tidak ditemukan di database.`);
+    }
+    if (user.role === 'customer') {
+      throw badRequest(`User customer tidak dapat dipilih sebagai PIC ${label}.`);
+    }
+    if (user.role !== 'admin' && !activeRoles.has(user.role)) {
+      throw badRequest(`PIC "${user.name}" untuk ${label} belum memiliki hak akses modul internal.`);
+    }
+  }
+
+  return cleanIds;
+}
+
+async function resolveDefaultSingleUserForDivision(prismaClient, divisionSlug) {
+  const [roles, users] = await Promise.all([
+    prismaClient.role.findMany({
+      where: { slug: { not: 'customer' } },
+      select: { slug: true, name: true, permissions: true },
+    }),
+    prismaClient.user.findMany({
+      where: { role: { not: 'customer' } },
+      select: { id: true, name: true, role: true, avatarUrl: true },
+      orderBy: [{ createdAt: 'asc' }, { name: 'asc' }],
+    }),
+  ]);
+
+  const roleMap = new Map();
+  for (const r of roles) {
+    const perms = Array.isArray(r.permissions) ? r.permissions : [];
+    if (r.slug === 'admin' || perms.length > 0) {
+      roleMap.set(r.slug, r.name);
+    }
+  }
+
+  const eligibleUsers = users.filter((u) => u.role === 'admin' || roleMap.has(u.role));
+  if (eligibleUsers.length === 0) return null;
+
+  const picked =
+    (divisionSlug && eligibleUsers.find((u) => u.role === divisionSlug)) ||
+    eligibleUsers.find((u) => u.role === 'admin') ||
+    eligibleUsers[0];
+
+  const roleLabel =
+    picked.role === 'admin' ? 'Administrator' : roleMap.get(picked.role) || picked.role;
+
+  return {
+    assignedId: picked.id,
+    assignedName: picked.name,
+    assignedRole: roleLabel,
+    assignedInitial: computeInitials(picked.name),
+    assignedAvatarUrl: picked.avatarUrl || null,
   };
 }
 
 export async function getOrderAutomationSetting(prismaClient = prisma) {
+  const fallbackPacking = await resolvePackingDivision(prismaClient).catch(() => ({
+    divisionSlug: 'admin',
+    roleName: 'Administrator',
+  }));
+  let normalized;
   try {
     const row = await prismaClient.orderAutomationSetting.findUnique({
       where: { id: 'default' },
     });
-    return normalizeOrderAutomationSetting(row);
+    normalized = normalizeOrderAutomationSetting(row, fallbackPacking);
   } catch (err) {
-    // Fallback cleanly if table has not been pushed yet in an unmigrated DB
+    // Fallback cleanly if table or newly added columns have not been pushed yet
     if (err?.code === 'P2021' || err?.code === 'P2022') {
-      return normalizeOrderAutomationSetting(DEFAULT_ORDER_AUTOMATION_SETTING);
+      normalized = normalizeOrderAutomationSetting(DEFAULT_ORDER_AUTOMATION_SETTING, fallbackPacking);
+    } else {
+      throw err;
     }
-    throw err;
   }
+
+  if (normalized.printAssigneeIds.length === 0) {
+    const defaultPrintUser = await resolveDefaultSingleUserForDivision(
+      prismaClient,
+      normalized.printDivision
+    ).catch(() => null);
+    if (defaultPrintUser) {
+      normalized.printAssigneeId = defaultPrintUser.assignedId;
+      normalized.printAssigneeIds = [defaultPrintUser.assignedId];
+    }
+  }
+
+  if (normalized.packingAssigneeIds.length === 0) {
+    const defaultPackUser = await resolveDefaultSingleUserForDivision(
+      prismaClient,
+      normalized.packingDivision || 'admin'
+    ).catch(() => null);
+    if (defaultPackUser) {
+      normalized.packingAssigneeId = defaultPackUser.assignedId;
+      normalized.packingAssigneeIds = [defaultPackUser.assignedId];
+    }
+  }
+
+  return normalized;
 }
 
 export async function saveOrderAutomationSetting(
@@ -151,12 +352,36 @@ export async function saveOrderAutomationSetting(
 ) {
   const clean = parseOrderAutomationSettingInput(payload);
 
+  if (!(await isValidDivision(prismaClient, clean.printDivision))) {
+    throw badRequest('Divisi penanggung jawab task Cetak Resi tidak valid.');
+  }
+  if (clean.packingDivision && !(await isValidDivision(prismaClient, clean.packingDivision))) {
+    throw badRequest('Divisi penanggung jawab task Packing tidak valid.');
+  }
+
+  const validPrintIds = await validateConfiguredAssignees(
+    prismaClient,
+    clean.printAssigneeIds,
+    'Cetak Resi'
+  );
+  const validPackingIds = await validateConfiguredAssignees(
+    prismaClient,
+    clean.packingAssigneeIds,
+    'Packing'
+  );
+
   const saved = await prismaClient.orderAutomationSetting.upsert({
     where: { id: 'default' },
     update: {
       packingSlotsJson: clean.packingSlots,
       dailyCutoffTime: clean.dailyCutoffTime,
       enableCutoffRollover: clean.enableCutoffRollover,
+      printDivision: clean.printDivision,
+      printAssigneeId: validPrintIds[0],
+      printAssigneeIdsJson: validPrintIds,
+      packingDivision: clean.packingDivision,
+      packingAssigneeId: validPackingIds[0],
+      packingAssigneeIdsJson: validPackingIds,
       updatedById: actorUserId,
     },
     create: {
@@ -164,6 +389,12 @@ export async function saveOrderAutomationSetting(
       packingSlotsJson: clean.packingSlots,
       dailyCutoffTime: clean.dailyCutoffTime,
       enableCutoffRollover: clean.enableCutoffRollover,
+      printDivision: clean.printDivision,
+      printAssigneeId: validPrintIds[0],
+      printAssigneeIdsJson: validPrintIds,
+      packingDivision: clean.packingDivision,
+      packingAssigneeId: validPackingIds[0],
+      packingAssigneeIdsJson: validPackingIds,
       updatedById: actorUserId,
     },
   });
@@ -173,7 +404,11 @@ export async function saveOrderAutomationSetting(
     actorUserId,
   });
 
-  return normalizeOrderAutomationSetting(saved);
+  const fallbackPacking = await resolvePackingDivision(prismaClient).catch(() => ({
+    divisionSlug: 'admin',
+    roleName: 'Administrator',
+  }));
+  return normalizeOrderAutomationSetting(saved, fallbackPacking);
 }
 
 /**
@@ -276,6 +511,151 @@ export async function resolvePackingDivision(prismaClient = prisma) {
   };
 }
 
+async function resolveStageDivisionMeta(prismaClient, configuredSlug, fallbackFn) {
+  if (configuredSlug) {
+    if (configuredSlug === 'admin') {
+      const adminRole = await prismaClient.role.findUnique({
+        where: { slug: 'admin' },
+        select: { slug: true, name: true },
+      });
+      return {
+        divisionSlug: 'admin',
+        roleName: adminRole?.name || 'Administrator',
+      };
+    }
+
+    const customRole = await prismaClient.role.findUnique({
+      where: { slug: configuredSlug },
+      select: { slug: true, name: true },
+    });
+    if (customRole) {
+      return {
+        divisionSlug: customRole.slug,
+        roleName: customRole.name,
+      };
+    }
+    if (LEGACY_DIVISION_LABELS[configuredSlug]) {
+      return {
+        divisionSlug: configuredSlug,
+        roleName: LEGACY_DIVISION_LABELS[configuredSlug],
+      };
+    }
+  }
+  return fallbackFn();
+}
+
+async function resolveOrderStageAssignment(
+  prismaClient,
+  { configuredDivision, configuredAssigneeIds, configuredAssigneeId, fallbackDivisionResolver }
+) {
+  const divMeta = await resolveStageDivisionMeta(
+    prismaClient,
+    configuredDivision,
+    fallbackDivisionResolver
+  );
+
+  const candidateIds = sanitizeIndividualAssigneeIds(configuredAssigneeIds, configuredAssigneeId);
+
+  if (candidateIds.length > 0) {
+    try {
+      const resolved = await resolveTaskAssignees(prismaClient, { assignedIds: candidateIds });
+      if (resolved.assigneesList?.length > 0 && resolved.assignedId) {
+        return {
+          division: divMeta.divisionSlug,
+          assignedId: resolved.assignedId,
+          assignedName: resolved.assignedName,
+          assignedRole: resolved.assignedRole,
+          assignedInitial: resolved.assignedInitial,
+          assignedAvatarUrl: resolved.assignedAvatarUrl,
+          assignedUsersJson: resolved.assignedUsersJson,
+        };
+      }
+    } catch {
+      // If a configured user was later deleted or lost access, resolve active active subset or fallback
+      const [users, roles] = await Promise.all([
+        prismaClient.user.findMany({
+          where: { id: { in: candidateIds }, role: { not: 'customer' } },
+          select: { id: true, name: true, role: true, avatarUrl: true },
+        }),
+        prismaClient.role.findMany({
+          where: { slug: { not: 'customer' } },
+          select: { slug: true, name: true, permissions: true },
+        }),
+      ]);
+      const roleMap = new Map(
+        roles
+          .filter((r) => r.slug === 'admin' || (Array.isArray(r.permissions) && r.permissions.length > 0))
+          .map((r) => [r.slug, r.name])
+      );
+      const userMap = new Map(users.map((u) => [u.id, u]));
+      const activeSubset = [];
+      for (const id of candidateIds) {
+        const u = userMap.get(id);
+        if (!u || (u.role !== 'admin' && !roleMap.has(u.role))) continue;
+        activeSubset.push({
+          id: u.id,
+          name: u.name,
+          role: u.role,
+          roleLabel: u.role === 'admin' ? 'Administrator' : roleMap.get(u.role) || u.role,
+          initial: computeInitials(u.name),
+          avatarUrl: u.avatarUrl || null,
+        });
+      }
+      if (activeSubset.length > 0) {
+        const first = activeSubset[0];
+        return {
+          division: divMeta.divisionSlug,
+          assignedId: first.id,
+          assignedName: first.name,
+          assignedRole: first.roleLabel,
+          assignedInitial: first.initial,
+          assignedAvatarUrl: first.avatarUrl,
+          assignedUsersJson: activeSubset,
+        };
+      }
+    }
+  }
+
+  const fallbackSingle = await resolveDefaultSingleUserForDivision(
+    prismaClient,
+    divMeta.divisionSlug
+  );
+  if (fallbackSingle) {
+    return {
+      division: divMeta.divisionSlug,
+      ...fallbackSingle,
+      assignedUsersJson: [
+        {
+          id: fallbackSingle.assignedId,
+          name: fallbackSingle.assignedName,
+          role: divMeta.divisionSlug,
+          roleLabel: fallbackSingle.assignedRole,
+          initial: fallbackSingle.assignedInitial,
+          avatarUrl: fallbackSingle.assignedAvatarUrl,
+        },
+      ],
+    };
+  }
+
+  const fallbackObj = {
+    id: 'staff-custom',
+    name: divMeta.roleName || 'Administrator',
+    role: divMeta.divisionSlug,
+    roleLabel: divMeta.roleName || 'Administrator',
+    initial: computeInitials(divMeta.roleName || 'Administrator'),
+    avatarUrl: null,
+  };
+  return {
+    division: divMeta.divisionSlug,
+    assignedId: null,
+    assignedName: fallbackObj.name,
+    assignedRole: fallbackObj.roleLabel,
+    assignedInitial: fallbackObj.initial,
+    assignedAvatarUrl: null,
+    assignedUsersJson: [fallbackObj],
+  };
+}
+
 async function upsertAggregateTaskSafe(prismaClient, id, createData, updateData) {
   const existing = await prismaClient.farmTask.findUnique({ where: { id } });
   if (existing) {
@@ -370,7 +750,13 @@ async function syncSingleAggregateStage({
     const alreadySynced =
       existing.status === 'COMPLETED' &&
       existing.systemMetric?.count === 0 &&
-      existing.alertBadge === null;
+      existing.alertBadge === null &&
+      existing.division === completedPayload.division &&
+      existing.assignedId === completedPayload.assignedId &&
+      existing.assignedName === completedPayload.assignedName &&
+      existing.assignedRole === completedPayload.assignedRole &&
+      JSON.stringify(existing.assignedUsersJson || []) ===
+        JSON.stringify(completedPayload.assignedUsersJson || []);
 
     if (alreadySynced) return existing;
 
@@ -407,6 +793,11 @@ async function syncSingleAggregateStage({
     existing.priority === nextPriority &&
     existing.division === activePayload.division &&
     existing.assignedId === activePayload.assignedId &&
+    existing.assignedName === activePayload.assignedName &&
+    existing.assignedRole === activePayload.assignedRole &&
+    existing.assignedAvatarUrl === activePayload.assignedAvatarUrl &&
+    JSON.stringify(existing.assignedUsersJson || []) ===
+      JSON.stringify(activePayload.assignedUsersJson || []) &&
     existing.dueDate === activePayload.dueDate &&
     existing.actionRoute === activePayload.actionRoute &&
     existing.systemMetric?.count === activePayload.systemMetric?.count &&
@@ -456,7 +847,7 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
   const tomorrowKey = shiftDateKey(todayKey, 1);
   const nowMinutes = getWibCurrentMinutes(now);
 
-  const [paidOrders, toPackOrders, packingDivision, setting] = await Promise.all([
+  const [paidOrders, toPackOrders, setting] = await Promise.all([
     prismaClient.order.findMany({
       where: { status: 'PAID' },
       select: { id: true, name: true, paidAt: true, createdAt: true, updatedAt: true },
@@ -477,8 +868,25 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
       },
       orderBy: { updatedAt: 'desc' },
     }),
-    resolvePackingDivision(prismaClient),
     getOrderAutomationSetting(prismaClient),
+  ]);
+
+  const [printAssignment, packingAssignment] = await Promise.all([
+    resolveOrderStageAssignment(prismaClient, {
+      configuredDivision: setting.printDivision,
+      configuredAssigneeIds: setting.printAssigneeIds,
+      configuredAssigneeId: setting.printAssigneeId,
+      fallbackDivisionResolver: async () => ({
+        divisionSlug: 'admin',
+        roleName: 'Administrator',
+      }),
+    }),
+    resolveOrderStageAssignment(prismaClient, {
+      configuredDivision: setting.packingDivision,
+      configuredAssigneeIds: setting.packingAssigneeIds,
+      configuredAssigneeId: setting.packingAssigneeId,
+      fallbackDivisionResolver: () => resolvePackingDivision(prismaClient),
+    }),
   ]);
 
   const { todayOrders: todayPaidOrders, tomorrowOrders: tomorrowPaidOrders } =
@@ -530,15 +938,10 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     activePayload: {
       title: 'Cetak Resi Pesanan Terbayar (Hari Ini)',
       description: `Pesanan lunas jadwal hari ini (${todayKloterLabel}, ${todayPaidOrders.length} pesanan): ${todayPaidPreview}.`,
-      division: 'admin',
+      ...printAssignment,
       taskType: 'ADHOC',
       dueDate: `Hari Ini · ${todayKloterLabel}`,
       routineSchedule: `Kloter ${slotsSummary} WIB · Batas ${setting.dailyCutoffTime} WIB`,
-      assignedId: 'staff-team-admin',
-      assignedName: 'Tim Admin',
-      assignedRole: 'Administrator',
-      assignedInitial: 'TA',
-      assignedAvatarUrl: null,
       location: 'Meja Admin & Printer Resi',
       actionRoute: '/admin/orders?status=PAID',
       actionLabel: 'Buka Antrean Resi',
@@ -555,12 +958,7 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     },
     completedPayload: {
       description: 'Seluruh pesanan jadwal hari ini yang berstatus lunas (PAID) telah dicetak resinya.',
-      division: 'admin',
-      assignedId: 'staff-team-admin',
-      assignedName: 'Tim Admin',
-      assignedRole: 'Administrator',
-      assignedInitial: 'TA',
-      assignedAvatarUrl: null,
+      ...printAssignment,
       actionRoute: '/admin/orders?status=PAID',
       actionLabel: 'Buka Antrean Resi',
       systemMetric: { count: 0, unit: 'Resi Menunggu' },
@@ -590,10 +988,6 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     nextTodayPackingStatus = 'IN_PROGRESS';
   }
 
-  const packingAssigneeName =
-    packingDivision.divisionSlug === 'admin' ? 'Tim Admin' : `Tim ${packingDivision.roleName}`;
-  const packingAssignedId = `staff-team-${packingDivision.divisionSlug}`;
-
   const packingTask = await syncSingleAggregateStage({
     prismaClient,
     prefix: AUTO_PACKING_PREFIX,
@@ -609,15 +1003,10 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     activePayload: {
       title: 'Packing & Scan Resi Pesanan (Hari Ini)',
       description: `Antrean packing ${todayKloterLabel} (${todayPendingBagCount} perlu bungkus ikan, ${todayBaggedCount} siap pack box): ${todayPackPreview}.`,
-      division: packingDivision.divisionSlug,
+      ...packingAssignment,
       taskType: 'ADHOC',
       dueDate: `Hari Ini · ${todayKloterLabel}`,
       routineSchedule: `Kloter ${slotsSummary} WIB · Batas ${setting.dailyCutoffTime} WIB`,
-      assignedId: packingAssignedId,
-      assignedName: packingAssigneeName,
-      assignedRole: packingDivision.roleName,
-      assignedInitial: computeInitials(packingAssigneeName),
-      assignedAvatarUrl: null,
       location: 'Meja Packing & Scanner Gudang',
       actionRoute: '/admin/packing',
       actionLabel: 'Buka Packing',
@@ -634,12 +1023,7 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     },
     completedPayload: {
       description: 'Seluruh paket jadwal hari ini yang sudah dicetak resinya selesai dikemas.',
-      division: packingDivision.divisionSlug,
-      assignedId: packingAssignedId,
-      assignedName: packingAssigneeName,
-      assignedRole: packingDivision.roleName,
-      assignedInitial: computeInitials(packingAssigneeName),
-      assignedAvatarUrl: null,
+      ...packingAssignment,
       actionRoute: '/admin/packing',
       actionLabel: 'Buka Packing',
       systemMetric: { count: 0, unit: 'Paket Siap Kemas' },
@@ -672,15 +1056,10 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     activePayload: {
       title: `Cetak Resi Pesanan Terbayar (${tomorrowKloterLabel} Besok)`,
       description: `Pesanan lunas melewati batas jam ${setting.dailyCutoffTime} WIB, otomatis masuk antrean besok (${tomorrowPaidOrders.length} pesanan): ${tomorrowPaidPreview}.`,
-      division: 'admin',
+      ...printAssignment,
       taskType: 'ADHOC',
       dueDate: `Besok · ${tomorrowKloterLabel}`,
       routineSchedule: `Kloter ${slotsSummary} WIB · Batas ${setting.dailyCutoffTime} WIB`,
-      assignedId: 'staff-team-admin',
-      assignedName: 'Tim Admin',
-      assignedRole: 'Administrator',
-      assignedInitial: 'TA',
-      assignedAvatarUrl: null,
       location: 'Meja Admin & Printer Resi',
       actionRoute: '/admin/orders?status=PAID',
       actionLabel: 'Buka Antrean Resi',
@@ -722,15 +1101,10 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     activePayload: {
       title: `Packing & Scan Resi Pesanan (${tomorrowKloterLabel} Besok)`,
       description: `Antrean pesanan lewat batas jam ${setting.dailyCutoffTime} WIB untuk jadwal besok (${tomorrowPendingBagCount} perlu bungkus, ${tomorrowBaggedCount} siap pack box): ${tomorrowPackPreview}.`,
-      division: packingDivision.divisionSlug,
+      ...packingAssignment,
       taskType: 'ADHOC',
       dueDate: `Besok · ${tomorrowKloterLabel}`,
       routineSchedule: `Kloter ${slotsSummary} WIB · Batas ${setting.dailyCutoffTime} WIB`,
-      assignedId: packingAssignedId,
-      assignedName: packingAssigneeName,
-      assignedRole: packingDivision.roleName,
-      assignedInitial: computeInitials(packingAssigneeName),
-      assignedAvatarUrl: null,
       location: 'Meja Packing & Scanner Gudang',
       actionRoute: '/admin/packing',
       actionLabel: 'Buka Packing',
@@ -747,6 +1121,30 @@ export async function syncOrderOperationalTasks(prismaClient = prisma, options =
     },
     completedPayload: {},
   });
+
+  if (trigger && ['paid', 'settings_updated'].includes(trigger) && todayPaidOrders.length > 0 && printTask) {
+    await notifyTaskAssignees({
+      task: printTask,
+      assignedUsers: printAssignment.assignedUsersJson,
+      type: 'order.task.print',
+      title: `Antrean Cetak Resi (${todayPaidOrders.length} Order)`,
+      body: `${todayPaidPreview} • Jadwal ${todayKloterLabel}`,
+      link: `/tasks/${printTask.id}`,
+      overwriteType: true,
+    });
+  }
+
+  if (trigger && ['print', 'settings_updated', 'bagged'].includes(trigger) && todayPackOrders.length > 0 && packingTask) {
+    await notifyTaskAssignees({
+      task: packingTask,
+      assignedUsers: packingAssignment.assignedUsersJson,
+      type: 'order.task.packing',
+      title: `Antrean Packing (${todayPackOrders.length} Paket)`,
+      body: `${todayPendingBagCount} perlu bungkus, ${todayBaggedCount} siap pack box`,
+      link: `/tasks/${packingTask.id}`,
+      overwriteType: true,
+    });
+  }
 
   return {
     printTask,

@@ -2,8 +2,10 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
-import UserAvatar from '@/components/UserAvatar';
+import { applyRoleColorRef, LEGACY_DIVISION_LABELS } from '@/lib/taskConstants';
 import ConfirmDialog from './ConfirmDialog';
+import PicCombobox from './PicCombobox';
+import TaskPicStack from './TaskPicStack';
 import styles from './tasks.module.css';
 
 const SHIFT_COLOR_SWATCHES = {
@@ -21,7 +23,63 @@ function getShiftSwatchClass(colorHex) {
   return styles[key] || '';
 }
 
-function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
+function pickDefaultStaffIdForDivision(assignees, divisionSlug) {
+  if (!Array.isArray(assignees) || assignees.length === 0) return '';
+  return (
+    assignees.find((a) => a.role === divisionSlug)?.id ||
+    assignees.find((a) => a.role === 'admin')?.id ||
+    assignees[0]?.id ||
+    ''
+  );
+}
+
+function sanitizeStaffIds(rawIds, rawSingle, assignees, divisionSlug) {
+  const candidates = Array.isArray(rawIds) && rawIds.length > 0
+    ? rawIds
+    : rawSingle
+    ? [rawSingle]
+    : [];
+  const validIds = Array.from(
+    new Set(
+      candidates.filter(
+        (id) => id && !String(id).startsWith('staff-') && assignees.some((a) => a.id === id)
+      )
+    )
+  );
+  if (validIds.length > 0) return validIds;
+  const fallback = pickDefaultStaffIdForDivision(assignees, divisionSlug);
+  return fallback ? [fallback] : [];
+}
+
+function OrderAutomationSettingsPanel({
+  initialSetting,
+  divisions = [],
+  assignees = [],
+  canEdit,
+  onSave,
+}) {
+  const divisionOptions = useMemo(() => {
+    const map = new Map();
+    for (const d of divisions) {
+      if (d?.id) map.set(d.id, { id: d.id, label: d.label || d.id });
+    }
+    if (!map.has('admin')) {
+      map.set('admin', { id: 'admin', label: 'Administrator' });
+    }
+    for (const extraSlug of [initialSetting?.printDivision, initialSetting?.packingDivision]) {
+      if (extraSlug && !map.has(extraSlug)) {
+        map.set(extraSlug, {
+          id: extraSlug,
+          label: LEGACY_DIVISION_LABELS[extraSlug] || extraSlug,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [divisions, initialSetting?.printDivision, initialSetting?.packingDivision]);
+
+  const initialPrintDiv = initialSetting?.printDivision || 'admin';
+  const initialPackingDiv = initialSetting?.packingDivision || divisionOptions[0]?.id || 'admin';
+
   const [slots, setSlots] = useState(() =>
     Array.isArray(initialSetting?.packingSlots) && initialSetting.packingSlots.length > 0
       ? initialSetting.packingSlots
@@ -33,6 +91,25 @@ function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
       ? Boolean(initialSetting.enableCutoffRollover)
       : true
   );
+  const [printDivision, setPrintDivision] = useState(initialPrintDiv);
+  const [printAssigneeIds, setPrintAssigneeIds] = useState(() =>
+    sanitizeStaffIds(
+      initialSetting?.printAssigneeIds,
+      initialSetting?.printAssigneeId,
+      assignees,
+      initialPrintDiv
+    )
+  );
+  const [packingDivision, setPackingDivision] = useState(initialPackingDiv);
+  const [packingAssigneeIds, setPackingAssigneeIds] = useState(() =>
+    sanitizeStaffIds(
+      initialSetting?.packingAssigneeIds,
+      initialSetting?.packingAssigneeId,
+      assignees,
+      initialPackingDiv
+    )
+  );
+  const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   const sortedValidSlots = useMemo(() => {
@@ -56,15 +133,65 @@ function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
     setSlots((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const handleStageDivisionChange = (nextDiv, currentAssigneeIds, setDiv, setAssigneeIds) => {
+    setDiv(nextDiv);
+    const hasMatchInNext = (currentAssigneeIds || []).some((id) => {
+      const pic = assignees.find((p) => p.id === id);
+      return pic && pic.role === nextDiv;
+    });
+    if (!hasMatchInNext) {
+      const def = pickDefaultStaffIdForDivision(assignees, nextDiv);
+      if (def) setAssigneeIds([def]);
+    }
+  };
+
+  const resolvedPrintIds = sanitizeStaffIds(
+    printAssigneeIds,
+    null,
+    assignees,
+    printDivision
+  );
+  const resolvedPackingIds = sanitizeStaffIds(
+    packingAssigneeIds,
+    null,
+    assignees,
+    packingDivision
+  );
+
+  const selectedPrintPics = useMemo(
+    () => resolvedPrintIds.map((id) => assignees.find((p) => p.id === id)).filter(Boolean),
+    [assignees, resolvedPrintIds]
+  );
+  const selectedPackingPics = useMemo(
+    () => resolvedPackingIds.map((id) => assignees.find((p) => p.id === id)).filter(Boolean),
+    [assignees, resolvedPackingIds]
+  );
+
+  const printDivLabel =
+    divisionOptions.find((d) => d.id === printDivision)?.label || printDivision;
+  const packingDivLabel =
+    divisionOptions.find((d) => d.id === packingDivision)?.label || packingDivision;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!canEdit || !onSave) return;
+    if (resolvedPrintIds.length === 0 || resolvedPackingIds.length === 0) {
+      setFormError('Pilih minimal 1 PIC staf untuk masing-masing tahap Cetak Resi dan Packing.');
+      return;
+    }
+    setFormError('');
     setIsSaving(true);
     try {
       await onSave({
         packingSlots: slots,
         dailyCutoffTime: cutoffTime,
         enableCutoffRollover: enableRollover,
+        printDivision,
+        printAssigneeId: resolvedPrintIds[0],
+        printAssigneeIds: resolvedPrintIds,
+        packingDivision,
+        packingAssigneeId: resolvedPackingIds[0],
+        packingAssigneeIds: resolvedPackingIds,
       });
     } finally {
       setIsSaving(false);
@@ -74,16 +201,16 @@ function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
   return (
     <form className={styles.orderRulesCard} onSubmit={handleSubmit}>
       <div className={styles.orderRulesHeader}>
-        <h3 className={styles.orderRulesTitle}>Jadwal Kloter Packing &amp; Batas Jam Cut-Off</h3>
+        <h3 className={styles.orderRulesTitle}>Jadwal Kloter Antrean Order &amp; Penanggung Jawab</h3>
         <p className={styles.orderRulesDesc}>
-          Mengatur penjadwalan otomatis task Cetak Resi dan Packing yang dipicu oleh pesanan pelanggan. Pesanan yang melewati jam cut-off akan masuk ke antrean besok pagi secara otomatis.
+          Mengatur penjadwalan otomatis, batas jam cut-off, serta divisi dan PIC staf (bisa lebih dari 1 orang) untuk task Cetak Resi dan Packing yang dipicu oleh pesanan pelanggan.
         </p>
       </div>
 
       <div className={styles.orderRulesGrid}>
         <div className={styles.orderRulesSection}>
           <div className={styles.orderRulesSectionHead}>
-            <span className={styles.orderRulesLabel}>Jadwal Kloter Packing (WIB)</span>
+            <span className={styles.orderRulesLabel}>Jadwal Kloter Pengiriman (WIB)</span>
             {canEdit && slots.length < 6 && (
               <button type="button" className={styles.btnTableMini} onClick={handleAddSlot}>
                 + Tambah Kloter
@@ -101,7 +228,7 @@ function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
                   onChange={(e) => handleChangeSlot(idx, e.target.value)}
                   disabled={!canEdit || isSaving}
                   required
-                  aria-label={`Jam kloter packing ${idx + 1}`}
+                  aria-label={`Jam kloter pengiriman ${idx + 1}`}
                 />
                 {canEdit && slots.length > 1 && (
                   <button
@@ -151,7 +278,109 @@ function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
             />
           </div>
         </div>
+
+        <div className={styles.orderRulesSection}>
+          <div className={styles.orderRulesSectionHead}>
+            <span className={styles.orderRulesLabel}>Task Cetak Resi (Order Lunas)</span>
+          </div>
+
+          <div className={styles.orderRulesSubField}>
+            <label className={styles.orderRulesFieldLabel} htmlFor="order-print-division">
+              Divisi Tujuan
+            </label>
+            <select
+              id="order-print-division"
+              className={styles.orderRulesSelect}
+              value={printDivision}
+              onChange={(e) =>
+                handleStageDivisionChange(
+                  e.target.value,
+                  printAssigneeIds,
+                  setPrintDivision,
+                  setPrintAssigneeIds
+                )
+              }
+              disabled={!canEdit || isSaving}
+            >
+              {divisionOptions.map((div) => (
+                <option key={div.id} value={div.id}>
+                  {div.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.orderRulesSubField}>
+            <span className={styles.orderRulesFieldLabel}>PIC Staf (Bisa Lebih dari 1)</span>
+            <PicCombobox
+              multiple
+              assignees={assignees}
+              selectedIds={resolvedPrintIds}
+              minSelected={1}
+              preferredDivision={printDivision}
+              onSelectIds={(ids) => setPrintAssigneeIds(ids)}
+              placeholder="Pilih PIC Staf..."
+              disabled={!canEdit || isSaving}
+            />
+          </div>
+
+          <p className={styles.orderRulesHint}>
+            Otomatis aktif saat ada pesanan berstatus lunas (PAID) menunggu cetak resi.
+          </p>
+        </div>
+
+        <div className={styles.orderRulesSection}>
+          <div className={styles.orderRulesSectionHead}>
+            <span className={styles.orderRulesLabel}>Task Packing &amp; Scan Resi</span>
+          </div>
+
+          <div className={styles.orderRulesSubField}>
+            <label className={styles.orderRulesFieldLabel} htmlFor="order-packing-division">
+              Divisi Tujuan
+            </label>
+            <select
+              id="order-packing-division"
+              className={styles.orderRulesSelect}
+              value={packingDivision}
+              onChange={(e) =>
+                handleStageDivisionChange(
+                  e.target.value,
+                  packingAssigneeIds,
+                  setPackingDivision,
+                  setPackingAssigneeIds
+                )
+              }
+              disabled={!canEdit || isSaving}
+            >
+              {divisionOptions.map((div) => (
+                <option key={div.id} value={div.id}>
+                  {div.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.orderRulesSubField}>
+            <span className={styles.orderRulesFieldLabel}>PIC Staf (Bisa Lebih dari 1)</span>
+            <PicCombobox
+              multiple
+              assignees={assignees}
+              selectedIds={resolvedPackingIds}
+              minSelected={1}
+              preferredDivision={packingDivision}
+              onSelectIds={(ids) => setPackingAssigneeIds(ids)}
+              placeholder="Pilih PIC Staf..."
+              disabled={!canEdit || isSaving}
+            />
+          </div>
+
+          <p className={styles.orderRulesHint}>
+            Otomatis aktif setelah resi dicetak hingga seluruh paket selesai discan.
+          </p>
+        </div>
       </div>
+
+      {formError && <div className={styles.orderRulesError}>{formError}</div>}
 
       <div className={styles.orderRulesPreview}>
         {enableRollover ? (
@@ -170,6 +399,21 @@ function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
             Pengalihan cut-off dinonaktifkan. Seluruh pesanan lunas langsung masuk ke task Hari Ini ({slotsLabel} WIB).
           </div>
         )}
+        <div>
+          <strong>Penanggung Jawab:</strong> Cetak Resi →{' '}
+          <strong>
+            {selectedPrintPics.length > 0
+              ? selectedPrintPics.map((p) => p.name).join(', ')
+              : 'Belum dipilih'}
+          </strong>{' '}
+          ({printDivLabel}) · Packing &amp; Scan →{' '}
+          <strong>
+            {selectedPackingPics.length > 0
+              ? selectedPackingPics.map((p) => p.name).join(', ')
+              : 'Belum dipilih'}
+          </strong>{' '}
+          ({packingDivLabel}).
+        </div>
       </div>
 
       {canEdit && (
@@ -190,10 +434,12 @@ export default function ManagementModule({
   shifts,
   schedules,
   divisions,
+  assignees = [],
   todayKey = '',
   orderAutomationSetting,
   onSaveOrderAutomationSetting,
   resolveDivisionLabel,
+  resolveDivisionColor,
   canCreateTask,
   canUpdateTask,
   canDeleteTask,
@@ -248,7 +494,12 @@ export default function ManagementModule({
       if (q) {
         const matchTitle = t.title?.toLowerCase().includes(q);
         const matchDesc = t.description?.toLowerCase().includes(q);
-        const matchPic = t.assignedTo?.name?.toLowerCase().includes(q);
+        const picList = Array.isArray(t.assignedUsers) && t.assignedUsers.length > 0
+          ? t.assignedUsers
+          : t.assignedTo
+          ? [t.assignedTo]
+          : [];
+        const matchPic = picList.some((u) => u?.name?.toLowerCase().includes(q));
         const matchLoc = t.location?.toLowerCase().includes(q);
         if (!matchTitle && !matchDesc && !matchPic && !matchLoc) return false;
       }
@@ -736,21 +987,28 @@ export default function ManagementModule({
                         </td>
 
                         <td>
-                          <div className={styles.tableDivisionName}>
-                            {resolveDivisionLabel(task.division)}
-                          </div>
+                          {(() => {
+                            const divColor = resolveDivisionColor ? resolveDivisionColor(task.division) : null;
+                            return (
+                              <span
+                                ref={applyRoleColorRef(divColor)}
+                                className={`${styles.badgeCategory} ${
+                                  divColor ? styles.badgeDivisionRole : ''
+                                }`}
+                              >
+                                {resolveDivisionLabel(task.division)}
+                              </span>
+                            );
+                          })()}
                           <div className={styles.tableLocationMuted}>{task.location}</div>
                         </td>
 
                         <td>
-                          <div className={styles.tablePicWrapper}>
-                            <UserAvatar
-                              user={task.assignedTo}
-                              size="xs"
-                              fallback={task.assignedTo?.initial || 'TF'}
-                            />
-                            <span className={styles.tablePicName}>{task.assignedTo?.name}</span>
-                          </div>
+                          <TaskPicStack
+                            users={task.assignedUsers}
+                            fallbackUser={task.assignedTo}
+                            size="xs"
+                          />
                         </td>
 
                         <td onClick={(e) => e.stopPropagation()}>
@@ -1068,9 +1326,19 @@ export default function ManagementModule({
                           )}
                         </td>
                         <td>
-                          <span className={styles.badgeCategory}>
-                            {resolveDivisionLabel(item.division)}
-                          </span>
+                          {(() => {
+                            const divColor = resolveDivisionColor ? resolveDivisionColor(item.division) : null;
+                            return (
+                              <span
+                                ref={applyRoleColorRef(divColor)}
+                                className={`${styles.badgeCategory} ${
+                                  divColor ? styles.badgeDivisionRole : ''
+                                }`}
+                              >
+                                {resolveDivisionLabel(item.division)}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td>
                           <div>{item.picName || '-'}</div>
@@ -1148,8 +1416,17 @@ export default function ManagementModule({
           ===================================================================== */}
       {activeSubTab === 'order_rules' && (
         <OrderAutomationSettingsPanel
-          key={orderAutomationSetting?.updatedAt || (orderAutomationSetting?.packingSlots || []).join(',')}
+          key={[
+            orderAutomationSetting?.updatedAt || '',
+            (orderAutomationSetting?.packingSlots || []).join(','),
+            orderAutomationSetting?.printDivision || '',
+            orderAutomationSetting?.printAssigneeId || '',
+            orderAutomationSetting?.packingDivision || '',
+            orderAutomationSetting?.packingAssigneeId || '',
+          ].join('|')}
           initialSetting={orderAutomationSetting}
+          divisions={divisions}
+          assignees={assignees}
           canEdit={canUpdateTask || canUpdateSchedule || canCreateSchedule}
           onSave={onSaveOrderAutomationSetting}
         />

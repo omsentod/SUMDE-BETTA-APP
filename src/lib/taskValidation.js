@@ -26,48 +26,109 @@ export async function isValidDivision(prisma, division) {
   return Boolean(role);
 }
 
-export async function resolveTaskAssignee(prisma, body) {
-  const assignedId = normalizeText(body.assignedId || body.assignedTo?.id, 64) || null;
+export const MAX_TASK_ASSIGNEES = 12;
 
-  if (assignedId && !assignedId.startsWith('staff-')) {
-    const user = await prisma.user.findUnique({
-      where: { id: assignedId },
-      select: { id: true, name: true, role: true, avatarUrl: true },
-    });
-    if (!user) {
-      throw badRequest('User PIC tidak ditemukan di database.');
-    }
-    if (user.role === 'customer') {
-      throw badRequest('User dengan role customer tidak dapat menjadi PIC tugas internal.');
-    }
+export async function resolveTaskAssignees(prisma, body) {
+  const rawIds = [];
 
-    let roleLabel = user.role === 'admin' ? 'Administrator' : user.role;
-    if (user.role !== 'admin') {
-      const roleRow = await prisma.role.findUnique({
-        where: { slug: user.role },
-        select: { name: true, permissions: true },
-      });
-      const perms = Array.isArray(roleRow?.permissions) ? roleRow.permissions : [];
-      if (!roleRow || perms.length === 0) {
-        throw badRequest('User PIC belum memiliki hak akses modul internal.');
+  if (Array.isArray(body?.assignedIds)) {
+    for (const v of body.assignedIds) {
+      const clean = normalizeText(typeof v === 'string' ? v : String(v || ''), 64);
+      if (clean && !clean.startsWith('staff-')) rawIds.push(clean);
+    }
+  }
+  if (rawIds.length === 0 && Array.isArray(body?.assignedUsers)) {
+    for (const u of body.assignedUsers) {
+      const candidate = typeof u === 'string' ? u : u?.id;
+      const clean = normalizeText(candidate, 64);
+      if (clean && !clean.startsWith('staff-')) rawIds.push(clean);
+    }
+  }
+  if (rawIds.length === 0) {
+    const singleId = normalizeText(body?.assignedId || body?.assignedTo?.id, 64) || null;
+    if (singleId && !singleId.startsWith('staff-')) {
+      rawIds.push(singleId);
+    }
+  }
+
+  const uniqueRealIds = Array.from(new Set(rawIds));
+  if (uniqueRealIds.length > MAX_TASK_ASSIGNEES) {
+    throw badRequest(`Maksimal ${MAX_TASK_ASSIGNEES} PIC per tugas.`);
+  }
+
+  if (uniqueRealIds.length > 0) {
+    const [users, roles] = await Promise.all([
+      prisma.user.findMany({
+        where: { id: { in: uniqueRealIds } },
+        select: { id: true, name: true, role: true, avatarUrl: true },
+      }),
+      prisma.role.findMany({
+        where: { slug: { not: 'customer' } },
+        select: { slug: true, name: true, permissions: true },
+      }),
+    ]);
+
+    const userMap = new Map(users.map((u) => [u.id, u]));
+    const roleMap = new Map(roles.map((r) => [r.slug, r]));
+    const assigneesList = [];
+
+    for (const id of uniqueRealIds) {
+      const user = userMap.get(id);
+      if (!user) {
+        throw badRequest('Salah satu user PIC tidak ditemukan di database.');
       }
-      roleLabel = roleRow.name;
+      if (user.role === 'customer') {
+        throw badRequest('User dengan role customer tidak dapat menjadi PIC tugas internal.');
+      }
+
+      let roleLabel = user.role === 'admin' ? 'Administrator' : user.role;
+      if (user.role !== 'admin') {
+        const roleRow = roleMap.get(user.role);
+        const perms = Array.isArray(roleRow?.permissions) ? roleRow.permissions : [];
+        if (!roleRow || perms.length === 0) {
+          throw badRequest(`User PIC "${user.name}" belum memiliki hak akses modul internal.`);
+        }
+        roleLabel = roleRow.name;
+      }
+
+      assigneesList.push({
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        roleLabel,
+        initial: computeInitials(user.name),
+        avatarUrl: user.avatarUrl || null,
+      });
     }
 
+    const primary = assigneesList[0];
     return {
-      assignedId: user.id,
-      assignedName: user.name,
-      assignedRole: roleLabel,
-      assignedInitial: computeInitials(user.name),
-      assignedAvatarUrl: user.avatarUrl || null,
+      assignedId: primary.id,
+      assignedName: primary.name,
+      assignedRole: primary.roleLabel,
+      assignedInitial: primary.initial,
+      assignedAvatarUrl: primary.avatarUrl,
+      assignedUsersJson: assigneesList,
+      assigneesList,
     };
   }
 
-  const assignedName = normalizeText(body.assignedName || body.assignedTo?.name, 80) || 'Tim Farm';
-  const assignedRole = normalizeText(body.assignedRole || body.assignedTo?.role, 80) || 'Staf Farm';
+  // Fallback for legacy/custom non-UUID placeholder
+  const assignedId = normalizeText(body?.assignedId || body?.assignedTo?.id, 64) || null;
+  const assignedName = normalizeText(body?.assignedName || body?.assignedTo?.name, 80) || 'Staf Farm';
+  const assignedRole = normalizeText(body?.assignedRole || body?.assignedTo?.roleLabel || body?.assignedTo?.role, 80) || 'Staf Farm';
   const assignedInitial =
-    normalizeText(body.assignedInitial || body.assignedTo?.initial, 4) ||
+    normalizeText(body?.assignedInitial || body?.assignedTo?.initial, 4) ||
     computeInitials(assignedName);
+
+  const singleObj = {
+    id: assignedId || 'staff-custom',
+    name: assignedName,
+    role: assignedRole,
+    roleLabel: assignedRole,
+    initial: assignedInitial,
+    avatarUrl: null,
+  };
 
   return {
     assignedId,
@@ -75,7 +136,13 @@ export async function resolveTaskAssignee(prisma, body) {
     assignedRole,
     assignedInitial,
     assignedAvatarUrl: null,
+    assignedUsersJson: [singleObj],
+    assigneesList: [singleObj],
   };
+}
+
+export async function resolveTaskAssignee(prisma, body) {
+  return resolveTaskAssignees(prisma, body);
 }
 
 export const TIME_24H_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -107,9 +174,95 @@ export function sanitizeActionRoute(raw) {
   throw badRequest('Tautan cepat harus berupa path internal (diawali "/" atau "#").');
 }
 
-export function formatTaskForUI(row) {
+export function extractAssignedUsersFromRecord(row, avatarMap = null) {
+  const fallbackPrimaryName = row?.assignedName || row?.assignedTo?.name || 'Staf Farm';
+  const fallbackPrimaryId = row?.assignedId || row?.assignedTo?.id || 'staff-custom';
+  const fallbackPrimaryRole =
+    row?.assignedRole || row?.assignedTo?.roleLabel || row?.assignedTo?.role || 'Staf Farm';
+  const fallbackPrimaryInitial =
+    row?.assignedInitial || row?.assignedTo?.initial || computeInitials(fallbackPrimaryName);
+  const fallbackPrimaryAvatar =
+    (fallbackPrimaryId && !String(fallbackPrimaryId).startsWith('staff-') && avatarMap?.get(fallbackPrimaryId)) ??
+    row?.assignedAvatarUrl ??
+    row?.assignedTo?.avatarUrl ??
+    null;
+
+  const rawList = Array.isArray(row?.assignedUsersJson)
+    ? row.assignedUsersJson
+    : Array.isArray(row?.assignedUsers)
+    ? row.assignedUsers
+    : null;
+
+  if (rawList && rawList.length > 0) {
+    const seen = new Set();
+    const cleaned = [];
+    for (const item of rawList) {
+      if (!item || typeof item !== 'object') continue;
+      const name = normalizeText(item.name, 80);
+      if (!name) continue;
+      const id = normalizeText(item.id, 64) || 'staff-custom';
+      const dedupeKey = id !== 'staff-custom' ? id : name.toLowerCase();
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const liveAvatar =
+        id && !id.startsWith('staff-') && avatarMap && avatarMap.has(id)
+          ? avatarMap.get(id)
+          : item.avatarUrl ?? null;
+
+      cleaned.push({
+        id,
+        name,
+        role: item.role || item.roleLabel || 'Staf Farm',
+        roleLabel: item.roleLabel || item.role || 'Staf Farm',
+        initial: item.initial || computeInitials(name),
+        avatarUrl: liveAvatar,
+      });
+    }
+    if (cleaned.length > 0) return cleaned;
+  }
+
+  return [
+    {
+      id: fallbackPrimaryId,
+      name: fallbackPrimaryName,
+      role: fallbackPrimaryRole,
+      roleLabel: fallbackPrimaryRole,
+      initial: fallbackPrimaryInitial,
+      avatarUrl: fallbackPrimaryAvatar,
+    },
+  ];
+}
+
+export function collectAssigneeUserIdsFromRecords(records = []) {
+  const ids = new Set();
+  for (const row of records || []) {
+    if (!row) continue;
+    if (row.assignedId && !String(row.assignedId).startsWith('staff-')) {
+      ids.add(String(row.assignedId));
+    }
+    if (Array.isArray(row.assignedUsersJson)) {
+      for (const u of row.assignedUsersJson) {
+        if (u?.id && !String(u.id).startsWith('staff-')) {
+          ids.add(String(u.id));
+        }
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
+export function formatPicSummaryLabel(assignedUsers = [], fallbackName = '-') {
+  if (!Array.isArray(assignedUsers) || assignedUsers.length === 0) return fallbackName;
+  if (assignedUsers.length === 1) return assignedUsers[0].name || fallbackName;
+  const first = (assignedUsers[0].name || '').split(/\s+/)[0] || assignedUsers[0].name;
+  return `${first} +${assignedUsers.length - 1}`;
+}
+
+export function formatTaskForUI(row, avatarMap = null) {
   if (!row) return null;
-  const fallbackInitial = computeInitials(row.assignedName || 'Tim Farm');
+  const assignedUsers = extractAssignedUsersFromRecord(row, avatarMap);
+  const primary = assignedUsers[0];
 
   return {
     id: row.id,
@@ -121,13 +274,8 @@ export function formatTaskForUI(row) {
     status: row.status || 'TODO',
     dueDate: row.dueDate || '',
     routineSchedule: row.routineSchedule || null,
-    assignedTo: row.assignedTo || {
-      id: row.assignedId || 'staff-custom',
-      name: row.assignedName || 'Tim Farm',
-      role: row.assignedRole || 'Staf Farm',
-      initial: row.assignedInitial || fallbackInitial,
-      avatarUrl: row.assignedAvatarUrl || null,
-    },
+    assignedTo: row.assignedTo || primary,
+    assignedUsers,
     location: row.location || 'Farm & Area Kerja',
     actionRoute: row.actionRoute || null,
     actionLabel: row.actionLabel || null,

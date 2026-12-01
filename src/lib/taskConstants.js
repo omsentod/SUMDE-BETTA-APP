@@ -17,3 +17,14 @@ export function computeInitials(name) {
     .slice(0, 2)
     .toUpperCase();
 }
+
+export function applyRoleColorRef(color) {
+  return (el) => {
+    if (!el) return;
+    if (color) {
+      el.style.setProperty('--role-color', color);
+    } else {
+      el.style.removeProperty('--role-color');
+    }
+  };
+}

@@ -56,7 +56,7 @@ export async function GET(request) {
     const divisions = Array.from(roleMap.values()).map((r) => ({
       id: r.slug,
       label: r.name,
-      color: r.color || '#EA580C',
+      color: r.color || (r.slug === 'admin' ? '#FF6B35' : '#3B82F6'),
     }));
 
     const assignees = users

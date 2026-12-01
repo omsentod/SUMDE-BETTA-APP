@@ -101,16 +101,25 @@ function InnerTaskForm({
   const [formStatus, setFormStatus] = useState(
     () => initialTask?.status || presets?.status || 'TODO'
   );
-  const [selectedAssignee, setSelectedAssignee] = useState(() => {
-    if (initialTask?.assignedTo) {
-      return (
-        assignees.find((a) => a.id === initialTask.assignedTo.id) ||
-        assignees.find((a) => a.name === initialTask.assignedTo.name) ||
-        initialTask.assignedTo
-      );
-    }
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState(() => {
+    const existingList = Array.isArray(initialTask?.assignedUsers)
+      ? initialTask.assignedUsers
+      : initialTask?.assignedTo
+      ? [initialTask.assignedTo]
+      : [];
+    const matchedIds = existingList
+      .map((u) => {
+        const byId = u?.id ? assignees.find((a) => a.id === u.id) : null;
+        if (byId) return byId.id;
+        const byName = u?.name ? assignees.find((a) => a.name === u.name) : null;
+        return byName?.id || null;
+      })
+      .filter(Boolean);
+    if (matchedIds.length > 0) return Array.from(new Set(matchedIds));
+
     const initialDiv = presets?.division || divisionOptions[0]?.id || 'admin';
-    return assignees.find((a) => a.role === initialDiv) || assignees[0] || null;
+    const firstMatch = assignees.find((a) => a.role === initialDiv) || assignees[0] || null;
+    return firstMatch ? [firstMatch.id] : [];
   });
   const [formLocation, setFormLocation] = useState(
     () => initialTask?.location || presets?.location || ''
@@ -134,8 +143,13 @@ function InnerTaskForm({
   const handleDivisionChange = (nextDiv) => {
     setFormDivision(nextDiv);
     const divAssignees = assignees.filter((a) => a.role === nextDiv);
-    if (divAssignees.length > 0 && selectedAssignee?.role !== nextDiv) {
-      setSelectedAssignee(divAssignees[0]);
+    if (divAssignees.length > 0) {
+      const hasAnyInNextDiv = selectedAssigneeIds.some((id) =>
+        divAssignees.some((a) => a.id === id)
+      );
+      if (!hasAnyInNextDiv && selectedAssigneeIds.length <= 1) {
+        setSelectedAssigneeIds([divAssignees[0].id]);
+      }
     }
   };
 
@@ -154,7 +168,11 @@ function InnerTaskForm({
     }
     setRouteError('');
 
-    const assignedStaff = selectedAssignee || assignees[0] || null;
+    const selectedUsers = selectedAssigneeIds
+      .map((id) => assignees.find((a) => a.id === id))
+      .filter(Boolean);
+    const finalUsers = selectedUsers.length > 0 ? selectedUsers : assignees[0] ? [assignees[0]] : [];
+    const assignedStaff = finalUsers[0] || null;
     const finalPriority = formTaskType === 'ADHOC' ? 'URGENT' : formPriority;
     const routineTimeFormatted = formRoutineTime ? `${formRoutineTime} WIB` : '08:00 WIB';
     const adhocDueFormatted = formAdhocTime
@@ -172,10 +190,12 @@ function InnerTaskForm({
         formTaskType === 'ROUTINE' ? `Setiap Hari Kerja (${routineTimeFormatted})` : null,
       dueDate:
         formTaskType === 'ROUTINE' ? `Hari Ini, ${routineTimeFormatted}` : adhocDueFormatted,
+      assignedIds: finalUsers.map((u) => u.id),
+      assignedUsers: finalUsers,
       assignedId: assignedStaff?.id || null,
-      assignedName: assignedStaff?.name || 'Tim Farm',
+      assignedName: assignedStaff?.name || 'Staf Farm',
       assignedRole: assignedStaff?.roleLabel || assignedStaff?.role || 'Staf Farm',
-      assignedInitial: assignedStaff?.initial || 'TF',
+      assignedInitial: assignedStaff?.initial || 'SF',
       assignedTo: assignedStaff,
       location: formLocation.trim() || 'Farm & Area Kerja',
       shiftId: formShiftId || null,
@@ -340,13 +360,14 @@ function InnerTaskForm({
 
       <div className={styles.formGrid2}>
         <div className={styles.formField}>
-          <label className={styles.fieldLabel}>PIC Staf (User Internal)</label>
+          <label className={styles.fieldLabel}>PIC Staf (Bisa Lebih dari 1)</label>
           <PicCombobox
+            multiple
             assignees={assignees}
-            selectedId={selectedAssignee?.id || ''}
-            fallbackAssignee={initialTask?.assignedTo || null}
+            selectedIds={selectedAssigneeIds}
+            minSelected={1}
             preferredDivision={formDivision}
-            onSelect={(user) => setSelectedAssignee(user)}
+            onSelectIds={(ids) => setSelectedAssigneeIds(ids)}
           />
         </div>
 

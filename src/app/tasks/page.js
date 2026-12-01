@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { canUser } from '@/lib/permission-utils';
 import { getNextStepTaskStatus, LEGACY_DIVISION_LABELS } from '@/lib/taskValidation';
+import { applyRoleColorRef } from '@/lib/taskConstants';
 import {
   filterTasksForToday,
   formatWibCompactDate,
@@ -16,7 +17,6 @@ import {
   toWibDateKey,
 } from '@/lib/taskDates';
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
-import UserAvatar from '@/components/UserAvatar';
 import {
   INITIAL_TASKS,
   DEFAULT_SHIFTS,
@@ -34,6 +34,7 @@ import TaskReportsModule from './TaskReportsModule';
 import TasksOverviewModule from './TasksOverviewModule';
 import PackingModule from './PackingModule';
 import BreedingModule from './BreedingModule';
+import TaskPicStack from './TaskPicStack';
 import useTasksRealtime from './useTasksRealtime';
 import styles from './tasks.module.css';
 
@@ -135,8 +136,8 @@ function TasksPageContent() {
   );
   const [manageSubTab, setManageSubTab] = useState(() => {
     const sub = searchParams.get('subtab');
-    return ['tasks', 'shifts', 'schedules'].includes(sub) ? sub : 'tasks';
-  }); // 'tasks' | 'shifts' | 'schedules'
+    return ['tasks', 'shifts', 'schedules', 'order_rules'].includes(sub) ? sub : 'tasks';
+  }); // 'tasks' | 'shifts' | 'schedules' | 'order_rules'
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [todayKey, setTodayKey] = useState(() => toWibDateKey(new Date()));
@@ -277,6 +278,12 @@ function TasksPageContent() {
     packingSlots: ['08:00', '15:00'],
     dailyCutoffTime: '15:00',
     enableCutoffRollover: true,
+    printDivision: 'admin',
+    printAssigneeId: '',
+    printAssigneeIds: [],
+    packingDivision: 'admin',
+    packingAssigneeId: '',
+    packingAssigneeIds: [],
     updatedAt: null,
   });
   const [isWorkspaceLoading, setIsWorkspaceLoading] = useState(true);
@@ -887,7 +894,13 @@ function TasksPageContent() {
           const query = searchQuery.toLowerCase();
           const matchTitle = task.title.toLowerCase().includes(query);
           const matchDesc = task.description?.toLowerCase().includes(query);
-          const matchStaff = task.assignedTo?.name?.toLowerCase().includes(query);
+          const picList =
+            Array.isArray(task.assignedUsers) && task.assignedUsers.length > 0
+              ? task.assignedUsers
+              : task.assignedTo
+              ? [task.assignedTo]
+              : [];
+          const matchStaff = picList.some((u) => u?.name?.toLowerCase().includes(query));
           const matchBatch = task.batchInfo?.code?.toLowerCase().includes(query);
           if (!matchTitle && !matchDesc && !matchStaff && !matchBatch) return false;
         }
@@ -1083,6 +1096,14 @@ function TasksPageContent() {
       const found = divisions.find((d) => d.id === divCode);
       if (found) return found.label;
       return LEGACY_DIVISION_LABELS[divCode] || divCode || 'Internal';
+    },
+    [divisions]
+  );
+
+  const resolveDivisionColor = useCallback(
+    (divCode) => {
+      const found = divisions.find((d) => d.id === divCode);
+      return found?.color || null;
     },
     [divisions]
   );
@@ -1654,6 +1675,7 @@ function TasksPageContent() {
                           {col.items.map((task) => {
                             const isDone = task.status === 'COMPLETED';
                             const divName = resolveDivisionLabel(task.division);
+                            const divColor = resolveDivisionColor(task.division);
 
                             const isUrgent = (task.priority === 'URGENT' || task.taskType === 'ADHOC') && !isDone;
                             let statusPillClass = styles.statusPillTodo;
@@ -1700,7 +1722,14 @@ function TasksPageContent() {
                               >
                                 <div className={styles.cardLabelsRow}>
                                   <div className={styles.labelGroupLeft}>
-                                    <span className={styles.badgeCategory}>{divName}</span>
+                                    <span
+                                      ref={applyRoleColorRef(divColor)}
+                                      className={`${styles.badgeCategory} ${
+                                        divColor ? styles.badgeDivisionRole : ''
+                                      }`}
+                                    >
+                                      {divName}
+                                    </span>
                                     {task.taskType === 'ROUTINE' ? (
                                       <span className={styles.badgeRoutine}>Rutin</span>
                                     ) : (
@@ -1750,22 +1779,20 @@ function TasksPageContent() {
                                 )}
 
                                 <div className={styles.cardBottomRow}>
-                                  <div className={styles.picBadge}>
-                                    <UserAvatar
-                                      user={task.assignedTo}
-                                      size="xs"
-                                      fallback={task.assignedTo?.initial || 'TF'}
-                                    />
-                                    <span className={styles.picName}>{task.assignedTo?.name}</span>
-                                  </div>
+                                  <TaskPicStack
+                                    users={task.assignedUsers}
+                                    fallbackUser={task.assignedTo}
+                                    size="xs"
+                                  />
 
                                   {task.dueDate && (
                                     <span
                                       className={`${styles.cardDueDateBadge} ${
                                         isUrgent ? styles.cardDueDateUrgent : ''
                                       } ${isDone ? styles.cardDueDateDone : ''}`}
+                                      title={task.dueDate}
                                     >
-                                      <span>{task.dueDate.replace('Hari Ini, ', '')}</span>
+                                      <span>{task.dueDate.replace(/^Hari Ini\s*[,·]\s*/i, '')}</span>
                                     </span>
                                   )}
                                 </div>
@@ -1909,6 +1936,7 @@ function TasksPageContent() {
                               const isDone = task.status === 'COMPLETED';
                               const isInProgress = task.status === 'IN_PROGRESS';
                               const divName = resolveDivisionLabel(task.division);
+                              const divColor = resolveDivisionColor(task.division);
                               const isUrgent = (task.priority === 'URGENT' || task.taskType === 'ADHOC') && !isDone;
                               const stepActionLabel = isDone
                                 ? 'Ubah ke To Do'
@@ -2010,19 +2038,23 @@ function TasksPageContent() {
                                   </td>
 
                                   <td>
-                                    <div className={styles.tableDivisionName}>{divName}</div>
+                                    <span
+                                      ref={applyRoleColorRef(divColor)}
+                                      className={`${styles.badgeCategory} ${
+                                        divColor ? styles.badgeDivisionRole : ''
+                                      }`}
+                                    >
+                                      {divName}
+                                    </span>
                                     <div className={styles.tableLocationMuted}>{task.location}</div>
                                   </td>
 
                                   <td>
-                                    <div className={styles.tablePicWrapper}>
-                                      <UserAvatar
-                                        user={task.assignedTo}
-                                        size="xs"
-                                        fallback={task.assignedTo?.initial || 'TF'}
-                                      />
-                                      <span className={styles.tablePicName}>{task.assignedTo?.name}</span>
-                                    </div>
+                                    <TaskPicStack
+                                      users={task.assignedUsers}
+                                      fallbackUser={task.assignedTo}
+                                      size="xs"
+                                    />
                                   </td>
 
                                   <td className={styles.tdActions} onClick={(e) => e.stopPropagation()}>
@@ -2052,6 +2084,7 @@ function TasksPageContent() {
                   tasks={filteredTasks}
                   shifts={shifts}
                   resolveDivisionLabel={resolveDivisionLabel}
+                  resolveDivisionColor={resolveDivisionColor}
                   onSelectTask={handleOpenDetailTask}
                   onToggleComplete={updateTaskStatus}
                 />
@@ -2075,10 +2108,12 @@ function TasksPageContent() {
               shifts={shifts}
               schedules={schedules}
               divisions={divisions}
+              assignees={assignees}
               todayKey={todayKey}
               orderAutomationSetting={orderAutomationSetting}
               onSaveOrderAutomationSetting={handleSaveOrderAutomationSetting}
               resolveDivisionLabel={resolveDivisionLabel}
+              resolveDivisionColor={resolveDivisionColor}
               canCreateTask={canCreateTask}
               canUpdateTask={canUpdateTask}
               canDeleteTask={canDeleteTask}

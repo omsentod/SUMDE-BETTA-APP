@@ -1705,9 +1705,12 @@
   border: 1px solid #CBD5E1;
   background-color: #FFFFFF;
   color: #0F172A;
+  color-scheme: light;
   font-size: 0.8125rem;
   font-family: inherit;
   box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 :global([data-theme="dark"]) .textInput,
@@ -1716,6 +1719,37 @@
   background-color: #161922;
   border-color: #2D3343;
   color: #F8FAFC;
+  color-scheme: dark;
+}
+
+.textInput:focus,
+.selectInput:focus,
+.textareaInput:focus {
+  border-color: #EA580C;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
+}
+
+:global([data-theme="dark"]) .textInput:focus,
+:global([data-theme="dark"]) .selectInput:focus,
+:global([data-theme="dark"]) .textareaInput:focus {
+  border-color: #F97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.25);
+}
+
+.textInput[type="time"],
+.textInput[type="date"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.textInput::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.78;
+  border-radius: 4px;
+  transition: opacity 0.15s ease;
+}
+
+.textInput::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
 }
 
 .previewCallout {

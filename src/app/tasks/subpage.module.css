@@ -245,14 +245,18 @@
 .selectInput,
 .textareaInput {
   width: 100%;
+  min-height: 40px;
   padding: 0.55rem 0.7rem;
   border-radius: 8px;
   border: 1px solid #CBD5E1;
   background-color: #FFFFFF;
   color: #0F172A;
+  color-scheme: light;
   font-size: 0.875rem;
   font-family: inherit;
   box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
 :global([data-theme="dark"]) .textInput,
@@ -261,6 +265,55 @@
   background-color: #161922;
   border-color: #2D3343;
   color: #F8FAFC;
+  color-scheme: dark;
+}
+
+.textInput:focus,
+.selectInput:focus,
+.textareaInput:focus {
+  border-color: #EA580C;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
+}
+
+:global([data-theme="dark"]) .textInput:focus,
+:global([data-theme="dark"]) .selectInput:focus,
+:global([data-theme="dark"]) .textareaInput:focus {
+  border-color: #F97316;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.25);
+}
+
+.textInput:disabled,
+.selectInput:disabled,
+.textareaInput:disabled {
+  background-color: #F1F5F9;
+  border-color: #E2E8F0;
+  color: #64748B;
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+:global([data-theme="dark"]) .textInput:disabled,
+:global([data-theme="dark"]) .selectInput:disabled,
+:global([data-theme="dark"]) .textareaInput:disabled {
+  background-color: #12141A;
+  border-color: #222634;
+  color: #64748B;
+}
+
+.textInput[type="time"],
+.textInput[type="date"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.textInput::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.78;
+  border-radius: 4px;
+  transition: opacity 0.15s ease;
+}
+
+.textInput::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
 }
 
 .segmentedRow {
@@ -517,6 +570,26 @@
   background-color: #1E2230;
   border-color: #2E3448;
   color: #CBD5E1;
+}
+
+.badgeDivisionRole {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background-color: color-mix(in srgb, var(--role-color, #1F845A) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--role-color, #1F845A) 32%, transparent);
+  color: color-mix(in srgb, var(--role-color, #1F845A) 82%, #0F172A);
+}
+
+:global([data-theme="dark"]) .badgeDivisionRole {
+  background-color: color-mix(in srgb, var(--role-color, #7EE2B8) 20%, transparent);
+  border-color: color-mix(in srgb, var(--role-color, #7EE2B8) 42%, transparent);
+  color: color-mix(in srgb, var(--role-color, #7EE2B8) 72%, #FFFFFF);
 }
 
 .pillSuccess {
@@ -1038,6 +1111,53 @@
   background-color: #EA580C;
   border-color: #EA580C;
   color: #FFFFFF;
+}
+
+.picChipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.15rem;
+}
+
+.picChipItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.55rem 0.28rem 0.35rem;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+}
+
+:global([data-theme="dark"]) .picChipItem {
+  background-color: #1E2230;
+  border-color: #2E3448;
+}
+
+.picChipText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.picChipName {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+:global([data-theme="dark"]) .picChipName {
+  color: #F8FAFC;
+}
+
+.picChipRole {
+  font-size: 0.66rem;
+  color: #64748B;
+}
+
+:global([data-theme="dark"]) .picChipRole {
+  color: #94A3B8;
 }
 
 @media (max-width: 640px) {

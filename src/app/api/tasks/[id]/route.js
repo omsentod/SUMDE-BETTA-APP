@@ -4,17 +4,20 @@ import { requireInternalStaff, requirePermission } from '@/lib/permissions';
 import { toWibDateKey } from '@/lib/taskDates';
 import { upsertTaskExecutionLog } from '@/lib/taskHistory';
 import { broadcastTasksSync } from '@/lib/tasksRealtime';
+import { notifyTaskAssignees } from '@/lib/taskNotifications';
 import {
   ALLOWED_PRIORITIES,
   ALLOWED_TASK_STATUSES,
   ALLOWED_TASK_TYPES,
   badRequest,
+  collectAssigneeUserIdsFromRecords,
+  extractAssignedUsersFromRecord,
   formatTaskForUI,
   handleTaskApiError,
   isValidDivision,
   normalizeText,
   notFound,
-  resolveTaskAssignee,
+  resolveTaskAssignees,
   sanitizeActionRoute,
 } from '@/lib/taskValidation';
 
@@ -31,17 +34,18 @@ export async function GET(request, context) {
       throw notFound('Tugas tidak ditemukan.');
     }
 
-    let avatarUrl = row.assignedAvatarUrl || null;
-    if (row.assignedId && !row.assignedId.startsWith('staff-')) {
-      const liveUser = await prisma.user.findUnique({
-        where: { id: row.assignedId },
-        select: { avatarUrl: true },
-      });
-      if (liveUser) avatarUrl = liveUser.avatarUrl || avatarUrl;
-    }
+    const userIds = collectAssigneeUserIdsFromRecords([row]);
+    const liveUsers =
+      userIds.length > 0
+        ? await prisma.user.findMany({
+            where: { id: { in: userIds }, role: { not: 'customer' } },
+            select: { id: true, avatarUrl: true },
+          })
+        : [];
+    const avatarMap = new Map(liveUsers.map((u) => [u.id, u.avatarUrl || null]));
 
     return NextResponse.json({
-      task: formatTaskForUI({ ...row, assignedAvatarUrl: avatarUrl }),
+      task: formatTaskForUI(row, avatarMap),
     });
   } catch (error) {
     return handleTaskApiError(error, 'GET /api/tasks/[id]');
@@ -155,17 +159,27 @@ export async function PATCH(request, context) {
       }
     }
 
+    let newlyAssignedUsers = [];
     if (
+      body.assignedIds !== undefined ||
+      body.assignedUsers !== undefined ||
       body.assignedId !== undefined ||
       body.assignedName !== undefined ||
       body.assignedTo !== undefined
     ) {
-      const assignee = await resolveTaskAssignee(prisma, body);
+      const prevIds = new Set(
+        extractAssignedUsersFromRecord(existing)
+          .map((u) => u.id)
+          .filter(Boolean)
+      );
+      const assignee = await resolveTaskAssignees(prisma, body);
       data.assignedId = assignee.assignedId;
       data.assignedName = assignee.assignedName;
       data.assignedRole = assignee.assignedRole;
       data.assignedInitial = assignee.assignedInitial;
       data.assignedAvatarUrl = assignee.assignedAvatarUrl;
+      data.assignedUsersJson = assignee.assignedUsersJson;
+      newlyAssignedUsers = assignee.assigneesList.filter((u) => u.id && !prevIds.has(u.id));
     }
 
     if (body.orderIndex !== undefined && Number.isInteger(body.orderIndex)) {
@@ -179,6 +193,17 @@ export async function PATCH(request, context) {
     });
 
     await upsertTaskExecutionLog(prisma, updated, toWibDateKey(new Date()), session.id);
+    if (newlyAssignedUsers.length > 0) {
+      await notifyTaskAssignees({
+        task: updated,
+        assignedUsers: newlyAssignedUsers,
+        type: 'task.assigned',
+        title: `Penugasan Baru: ${updated.title}`,
+        body: `${updated.dueDate || 'Jadwal fleksibel'} • ${updated.location || 'Area Farm'}`,
+        link: `/tasks/${updated.id}`,
+        excludeUserId: session.id,
+      });
+    }
     await broadcastTasksSync('tasks', 'updated');
 
     return NextResponse.json({ task: formatTaskForUI(updated) });

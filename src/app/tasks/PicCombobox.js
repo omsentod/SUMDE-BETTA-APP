@@ -85,11 +85,16 @@ function scoreAssigneeMatch(assignee, rawQuery) {
 
 export default function PicCombobox({
   assignees = [],
+  multiple = false,
   selectedId = '',
+  selectedIds = [],
+  minSelected = 1,
   fallbackAssignee = null,
   preferredDivision = '',
   onSelect,
+  onSelectIds,
   placeholder = 'Pilih PIC Staf...',
+  disabled = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -117,12 +122,28 @@ export default function PicCombobox({
     return assignees;
   }, [hasDivisionFilter, showAllDivisions, divisionMatches, assignees]);
 
-  const selectedAssignee = useMemo(() => {
+  const selectedList = useMemo(() => {
+    if (multiple) {
+      const idSet = new Set(Array.isArray(selectedIds) ? selectedIds : []);
+      const matched = [];
+      for (const id of idSet) {
+        const found = assignees.find((a) => a.id === id);
+        if (found) matched.push(found);
+      }
+      return matched;
+    }
     const found = assignees.find((a) => a.id === selectedId || a.name === selectedId);
-    if (found) return found;
-    if (fallbackAssignee?.name) return fallbackAssignee;
-    return activePool[0] || assignees[0] || null;
-  }, [assignees, activePool, selectedId, fallbackAssignee]);
+    if (found) return [found];
+    if (fallbackAssignee?.name) return [fallbackAssignee];
+    const first = activePool[0] || assignees[0] || null;
+    return first ? [first] : [];
+  }, [multiple, selectedIds, assignees, activePool, selectedId, fallbackAssignee]);
+
+  const selectedAssignee = selectedList[0] || null;
+  const selectedIdSet = useMemo(
+    () => new Set(selectedList.map((u) => u.id).filter(Boolean)),
+    [selectedList]
+  );
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -183,11 +204,40 @@ export default function PicCombobox({
 
   const safeActiveIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;
 
+  const commitMultiIds = (nextIds) => {
+    const nextUsers = nextIds
+      .map((id) => assignees.find((a) => a.id === id))
+      .filter(Boolean);
+    onSelectIds?.(nextIds, nextUsers);
+  };
+
   const handleChoose = (assignee) => {
-    onSelect(assignee);
+    if (multiple) {
+      const currentIds = Array.isArray(selectedIds) ? [...selectedIds] : [];
+      if (currentIds.includes(assignee.id)) {
+        if (currentIds.length <= minSelected) {
+          return;
+        }
+        commitMultiIds(currentIds.filter((id) => id !== assignee.id));
+      } else {
+        commitMultiIds([...currentIds, assignee.id]);
+      }
+      setQuery('');
+      searchInputRef.current?.focus();
+      return;
+    }
+
+    onSelect?.(assignee);
     setIsOpen(false);
     setQuery('');
     setActiveIndex(0);
+  };
+
+  const handleRemoveChip = (idToRemove) => {
+    if (!multiple || disabled) return;
+    const currentIds = Array.isArray(selectedIds) ? selectedIds : [];
+    if (currentIds.length <= minSelected) return;
+    commitMultiIds(currentIds.filter((id) => id !== idToRemove));
   };
 
   const handleInputKeyDown = (e) => {
@@ -211,10 +261,37 @@ export default function PicCombobox({
 
   return (
     <div className={styles.picComboWrapper} ref={containerRef}>
+      {multiple && selectedList.length > 0 && (
+        <div className={styles.picSelectedChipsRow}>
+          {selectedList.map((user) => (
+            <span key={user.id} className={styles.picSelectedChip}>
+              <UserAvatar user={user} size="xs" />
+              <span className={styles.picSelectedChipName}>{user.name}</span>
+              {!disabled && selectedList.length > minSelected && (
+                <button
+                  type="button"
+                  className={styles.picSelectedChipRemove}
+                  onClick={() => handleRemoveChip(user.id)}
+                  aria-label={`Hapus ${user.name}`}
+                  title={`Hapus ${user.name}`}
+                >
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+
       <button
         type="button"
         className={`${styles.picComboTrigger} ${isOpen ? styles.picComboTriggerOpen : ''}`}
+        disabled={disabled}
         onClick={() => {
+          if (disabled) return;
           setIsOpen((prev) => !prev);
           setActiveIndex(0);
         }}
@@ -222,7 +299,13 @@ export default function PicCombobox({
         aria-expanded={isOpen}
       >
         <div className={styles.picComboSelected}>
-          {selectedAssignee ? (
+          {multiple ? (
+            <span className={selectedList.length > 0 ? styles.picComboName : styles.picComboPlaceholder}>
+              {selectedList.length > 0
+                ? `+ Tambah / Ubah PIC (${selectedList.length} terpilih)`
+                : placeholder}
+            </span>
+          ) : selectedAssignee ? (
             <>
               <UserAvatar user={selectedAssignee} size="xs" />
               <div className={styles.picComboSelectedText}>
@@ -253,8 +336,8 @@ export default function PicCombobox({
         </svg>
       </button>
 
-      {isOpen && (
-        <div className={styles.picComboPopover} role="listbox" aria-label="Pilih PIC Staf">
+      {isOpen && !disabled && (
+        <div className={styles.picComboPopover} role="listbox" aria-multiselectable={multiple || undefined} aria-label="Pilih PIC Staf">
           <div className={styles.picComboSearchWrap}>
             <svg
               className={styles.picComboSearchIcon}
@@ -354,7 +437,7 @@ export default function PicCombobox({
               </div>
             ) : (
               items.map(({ assignee, matchesDiv }, idx) => {
-                const isSelected = selectedAssignee?.id === assignee.id;
+                const isSelected = selectedIdSet.has(assignee.id);
                 const isHighlighted = idx === safeActiveIndex;
                 return (
                   <button
