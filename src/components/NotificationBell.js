@@ -117,6 +117,9 @@ export default function NotificationBell() {
 
       if (res.status === 401 || res.status === 403) {
         // Sesi kedaluwarsa atau berubah di tab lain
+        if (res.status === 401 && typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('sumde:session-expired'));
+        }
         return;
       }
       if (!res.ok) return;

@@ -13,6 +13,7 @@ import ProductCard from '@/components/ProductCard';
 import { getSimilarProducts } from '@/lib/recommendation';
 import { parseYouTubeId } from '@/lib/productImages';
 import { normalizeWholesaleTiers, getApplicableWholesaleTier, getEffectiveUnitPrice } from '@/lib/wholesale';
+import { getVariantUnitCount, resolveVariantsWithComputedBundles } from '@/lib/variants';
 import { waLink } from '@/lib/constants';
 import styles from './productDetail.module.css';
 
@@ -199,11 +200,12 @@ export default function ProductDetailClient() {
     // Reset selected size + error whenever we're viewing a different product
     const variants = useMemo(() => {
         if (!product) return [];
-        if (Array.isArray(product.variants) && product.variants.length > 0) return product.variants;
-        if (Array.isArray(product.sizes) && product.sizes.length > 0) {
-            return product.sizes.map((s) => ({ size: s.size, stock: s.quantity, price: null, imageUrl: null }));
-        }
-        return [];
+        const rawList = Array.isArray(product.variants) && product.variants.length > 0
+            ? product.variants
+            : (Array.isArray(product.sizes) && product.sizes.length > 0
+                ? product.sizes.map((s) => ({ size: s.size, stock: s.quantity, price: null, imageUrl: null, unitCount: 1 }))
+                : []);
+        return resolveVariantsWithComputedBundles(rawList);
     }, [product]);
 
     const activeVariant = useMemo(() => {
@@ -255,14 +257,17 @@ export default function ProductDetailClient() {
         return isWholesale ? normalizeWholesaleTiers(product?.wholesaleTiers) : [];
     }, [isWholesale, product?.wholesaleTiers]);
 
+    const activeUnitCount = getVariantUnitCount(activeVariant);
+    const effectiveFishQty = quantity * activeUnitCount;
+
     const activeTierMatch = useMemo(() => {
         if (!isWholesale || wholesaleTiers.length === 0) return null;
-        return getApplicableWholesaleTier(product, quantity, activeVariant);
-    }, [isWholesale, wholesaleTiers, product, quantity, activeVariant]);
+        return getApplicableWholesaleTier(product, effectiveFishQty, activeVariant);
+    }, [isWholesale, wholesaleTiers, product, effectiveFishQty, activeVariant]);
 
     const effectiveUnitPrice = useMemo(() => {
-        return getEffectiveUnitPrice(product, activeVariant, quantity);
-    }, [product, activeVariant, quantity]);
+        return getEffectiveUnitPrice(product, activeVariant, effectiveFishQty);
+    }, [product, activeVariant, effectiveFishQty]);
 
     const totalPrice = useMemo(() => {
         return effectiveUnitPrice * quantity;
@@ -375,6 +380,7 @@ export default function ProductDetailClient() {
             image: itemImage,
             selectedSize,
             variantId: activeVariant?.id,
+            unitCount: activeUnitCount,
             isWholesale,
             wholesaleTiers: product.wholesaleTiers,
         }, quantity);
@@ -406,6 +412,7 @@ export default function ProductDetailClient() {
             image: itemImage,
             selectedSize,
             variantId: activeVariant?.id,
+            unitCount: activeUnitCount,
             isWholesale,
             wholesaleTiers: product.wholesaleTiers,
         }, quantity);
@@ -700,13 +707,14 @@ export default function ProductDetailClient() {
                                             </span>
                                         ) : activeVariant ? (
                                             <span className={styles.sizeStockIndicator}>
-                                                Stok: {maxStock} ekor
+                                                Stok: {maxStock}{activeUnitCount > 1 ? ` (${activeUnitCount} ekor/unit)` : ' ekor'}
                                             </span>
                                         ) : null}
                                     </div>
                                     <div className={styles.sizeList}>
                                         {variants.map((v) => {
                                             const stock = v.stock ?? v.quantity ?? 0;
+                                            const unitCount = getVariantUnitCount(v);
                                             const isOutOfStock = stock <= 0;
                                             const isSelected = selectedSize === v.size;
                                             const cls = [
@@ -724,6 +732,7 @@ export default function ProductDetailClient() {
                                                     disabled={isOutOfStock}
                                                     onClick={() => {
                                                         setSelectedSize(v.size);
+                                                        if (stock > 0 && quantity > stock) setQuantity(stock);
                                                         if (sizeError) setSizeError('');
                                                         if (v.imageUrl) {
                                                             const foundIdx = gallery.findIndex((m) => m.url === v.imageUrl);
@@ -739,7 +748,7 @@ export default function ProductDetailClient() {
                                                         </span>
                                                     )}
                                                     <span className={styles.sizeStock}>
-                                                        {isOutOfStock ? 'Habis' : `Stok: ${stock}`}
+                                                        {isOutOfStock ? 'Habis' : `Stok: ${stock}${unitCount > 1 ? ` • ${unitCount} ekor` : ''}`}
                                                     </span>
                                                 </button>
                                             );
@@ -770,9 +779,14 @@ export default function ProductDetailClient() {
 
                                             <div className={styles.wholesaleTiersGrid}>
                                                 {wholesaleTiers.map((tier, idx) => {
+                                                    const requiredVariantQty = Math.ceil(tier.minQty / activeUnitCount);
                                                     const isTierActive = activeTierMatch?.minQty === tier.minQty;
-                                                    const isOutOfStock = maxStock < tier.minQty;
-                                                    const tierMatch = getApplicableWholesaleTier(product, tier.minQty, activeVariant);
+                                                    const isOutOfStock = maxStock < requiredVariantQty;
+                                                    const tierMatch = getApplicableWholesaleTier(
+                                                        product,
+                                                        Math.max(tier.minQty, requiredVariantQty * activeUnitCount),
+                                                        activeVariant
+                                                    );
                                                     const tierDisplayPrice = tierMatch ? tierMatch.unitPrice : tier.price;
                                                     const savings = tierMatch ? tierMatch.discountPerItem : Math.max(0, currentPrice - tier.price);
 
@@ -782,7 +796,7 @@ export default function ProductDetailClient() {
                                                             type="button"
                                                             disabled={isOutOfStock}
                                                             onClick={() => {
-                                                                setQuantity(tier.minQty);
+                                                                setQuantity(requiredVariantQty);
                                                                 if (sizeError) setSizeError('');
                                                             }}
                                                             className={[
@@ -792,7 +806,9 @@ export default function ProductDetailClient() {
                                                             ].filter(Boolean).join(' ')}
                                                             title={isOutOfStock ? 'Stok tidak mencukupi untuk tier ini' : `Pilih Partai ${tier.minQty}+ ekor`}
                                                         >
-                                                            <span className={styles.tierBtnQty}>Partai {tier.minQty}+</span>
+                                                            <span className={styles.tierBtnQty}>
+                                                                Partai {tier.minQty}+ ekor{activeUnitCount > 1 ? ` (${requiredVariantQty}+ unit)` : ''}
+                                                            </span>
                                                             <span className={styles.tierBtnPrice}>
                                                                 {new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(tierDisplayPrice)}
                                                             </span>
@@ -861,9 +877,13 @@ export default function ProductDetailClient() {
                                     </div>
 
                                     {/* Order Subtotal Bar */}
-                                    {quantity > 1 && (
+                                    {(quantity > 1 || activeUnitCount > 1) && (
                                         <div className={styles.orderSubtotalBar}>
-                                            <span>Subtotal ({quantity} ekor):</span>
+                                            <span>
+                                                {activeUnitCount > 1
+                                                    ? `Subtotal (${quantity} unit • ${effectiveFishQty} ekor):`
+                                                    : `Subtotal (${quantity} ekor):`}
+                                            </span>
                                             <span className={styles.orderSubtotalAmount}>{formattedTotalPrice}</span>
                                         </div>
                                     )}

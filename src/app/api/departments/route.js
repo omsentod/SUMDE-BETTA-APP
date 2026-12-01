@@ -12,11 +12,24 @@ export async function GET() {
         subCategories: {
           orderBy: { orderIndex: 'asc' },
           include: {
+            categories: {
+              orderBy: { orderIndex: 'asc' },
+              include: {
+                _count: {
+                  select: {
+                    products: {
+                      where: { isArchived: false },
+                    },
+                  },
+                },
+              },
+            },
             _count: {
               select: {
                 products: {
                   where: { isArchived: false },
                 },
+                categories: true,
               },
             },
           },

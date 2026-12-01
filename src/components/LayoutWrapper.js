@@ -12,11 +12,13 @@ import { ChatProvider } from '@/context/ChatContext';
 import CustomerChatWidget from '@/components/chat/CustomerChatWidget';
 import WhatsAppFloatingButton from '@/components/WhatsAppFloatingButton';
 import { useVip } from '@/context/VipContext';
+import { useTheme } from '@/context/ThemeContext';
 import styles from './LayoutWrapper.module.css';
 
 export default function LayoutWrapper({ children }) {
   const pathname = usePathname() || '';
   const { isVip } = useVip();
+  const { theme } = useTheme();
   const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
   const [prevPathname, setPrevPathname] = useState(pathname);
 
@@ -34,18 +36,24 @@ export default function LayoutWrapper({ children }) {
   }, []);
 
   const isAdminRoute = pathname.startsWith('/admin');
+  const isTasksRoute = pathname.startsWith('/tasks');
   const isPrintableRoute =
     (pathname.includes('/admin/orders/') && pathname.endsWith('/label')) ||
     pathname === '/admin/orders/labels-batch' ||
     pathname.startsWith('/admin/packing/manifest');
 
-  // Halaman /produk/[id] pakai action bar sticky sendiri; MobileBottomNav
-  // self-hide di sana (cek di dalam komponen supaya SSR/CSR konsisten,
-  // jangan conditional render di sini karena bikin hydration mismatch).
-
   if (isPrintableRoute) {
     // Printable page — render raw children with no headers/footers/sidebars
     return <main>{children}</main>;
+  }
+
+  if (isTasksRoute) {
+    // Standalone mobile-first Task Manager workspace (no store header/footer, no admin sidebar)
+    return (
+      <div className={styles.tasksShell} data-theme={theme}>
+        {children}
+      </div>
+    );
   }
 
   if (isAdminRoute) {

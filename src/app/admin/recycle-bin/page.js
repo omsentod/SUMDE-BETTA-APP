@@ -134,7 +134,7 @@ function AdminRecycleBinInner() {
   const { toast } = useToast();
   const router = useRouter();
 
-  const canView = canUser(currentUser, 'products:view');
+  const canView = canUser(currentUser, ['products:delete', 'products:manage']);
   const canUpdate = canUser(currentUser, 'products:update') || canUser(currentUser, 'products:manage');
   const canDelete = canUser(currentUser, 'products:delete') || canUser(currentUser, 'products:manage');
 

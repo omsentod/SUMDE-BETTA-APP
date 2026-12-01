@@ -150,11 +150,13 @@ model Product {
   broadcastEventId   String?
   broadcastEvent     TelegramBroadcastEvent? @relation(fields: [broadcastEventId], references: [id], onDelete: SetNull)
 
-  // Relasi Hierarki 3 Tingkat (Departemen -> Sub-Kategori -> Produk)
+  // Relasi Hierarki 3 Tingkat (Departemen -> Jenis/Kategori -> Sub-Kategori -> Produk)
   departmentId       String?
-  department         Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  department         Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   subCategoryId      String?
-  subCategory        SubCategory? @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  subCategory        SubCategory?     @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  productCategoryId  String?
+  productCategory    ProductCategory? @relation(fields: [productCategoryId], references: [id], onDelete: SetNull)
 
   // Atribut Fisik Alat & Pakan
   brand              String?      // Merk produk (Sobo, Hikari, Atman, dsb)
@@ -166,15 +168,17 @@ model Product {
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  orderItems  OrderItem[]
-  variants    ProductVariant[]
-  liveItems   TikTokLiveItem[]
+  orderItems       OrderItem[]
+  variants         ProductVariant[]
+  liveItems        TikTokLiveItem[]
+  stockInjections  FishStockInjection[]
 
   @@index([isDailyDrop, isSold])
   @@index([bookedUntil])
   @@index([broadcastEventId])
   @@index([departmentId])
   @@index([subCategoryId])
+  @@index([productCategoryId])
 }
 
 model ProductVariant {
@@ -186,6 +190,8 @@ model ProductVariant {
   price        Float?
   imageUrl     String?
   displayOrder Int      @default(0)
+  unitCount    Int      @default(1) // Jumlah ekor per 1 unit pembelian (mis. Male=1, Pair=2, Partai 5=5)
+  bundleItems  Json?    // Opsional: Array of { variantId?: string, size?: string, qty: number } jika stok mengambil dari varian lain
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   orderItems   OrderItem[]
@@ -247,6 +253,7 @@ model OrderItem {
   variantId    String?
   variant      ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
   quantity     Int             @default(1)
+  unitCount    Int             @default(1)
   price        Float
   selectedSize String?
   customName   String?
@@ -373,26 +380,51 @@ model Department {
 }
 
 model SubCategory {
-  id           String      @id @default(uuid())
-  name         String
-  slug         String
-  description  String?     @db.Text
-  image        String?
-  departmentId String
-  department   Department  @relation(fields: [departmentId], references: [id], onDelete: Cascade)
-  orderIndex   Int         @default(0)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  products     Product[]
+  id               String            @id @default(uuid())
+  name             String
+  slug             String
+  description      String?           @db.Text
+  image            String?
+  departmentId     String
+  department       Department        @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  orderIndex       Int               @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  categories       ProductCategory[]
+  products         Product[]
+  breedingPrograms BreedingProgram[]
+  pondBatches      FishPondBatch[]
+  rackGroups       FishRackGroup[]
 
   @@unique([departmentId, slug])
   @@index([departmentId])
   @@index([orderIndex])
 }
 
+model ProductCategory {
+  id               String            @id @default(uuid())
+  name             String
+  slug             String
+  description      String?           @db.Text
+  image            String?
+  subCategoryId    String
+  subCategory      SubCategory       @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  orderIndex       Int               @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  products         Product[]
+  breedingPrograms BreedingProgram[]
+  pondBatches      FishPondBatch[]
+  rackGroups       FishRackGroup[]
+
+  @@unique([subCategoryId, slug])
+  @@index([subCategoryId])
+  @@index([orderIndex])
+}
+
 model RecycleBinItem {
   id         String   @id @default(uuid())
-  entityType String   // PRODUCT | EVENT | DEPARTMENT | SUBCATEGORY | USER | ROLE | TELEGRAM_EVENT
+  entityType String   // PRODUCT | EVENT | DEPARTMENT | SUBCATEGORY | PRODUCT_CATEGORY | USER | ROLE | TELEGRAM_EVENT
   entityId   String
   name       String
   summary    String?  @db.Text
@@ -471,6 +503,257 @@ model ChatSetting {
   emergencyWaNumber   String?
   adminLastActiveAt   DateTime?
   updatedAt           DateTime  @updatedAt
+}
+
+model FarmShift {
+  id         String         @id @default(uuid())
+  name       String
+  subtitle   String?
+  startTime  String         // "07:30" (24h HH:mm)
+  endTime    String         // "11:30"
+  color      String         @default("#EA580C")
+  orderIndex Int            @default(0)
+  schedules  FarmSchedule[]
+  tasks      FarmTask[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([orderIndex])
+}
+
+model FarmSchedule {
+  id          String    @id @default(uuid())
+  shiftId     String
+  shift       FarmShift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  time        String    // "07:30" (24h HH:mm)
+  title       String
+  description String?   @db.Text
+  division    String    @default("BREEDER")
+  picName     String?
+  location    String?
+  isActive    Boolean   @default(true)
+  orderIndex  Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([shiftId, time])
+  @@index([division])
+}
+
+model FarmTask {
+  id              String     @id @default(uuid())
+  title           String
+  description     String?    @db.Text
+  division        String     @default("BREEDER")
+  taskType        String     @default("ROUTINE") // ROUTINE | ADHOC
+  priority        String     @default("NORMAL")  // NORMAL | HIGH | URGENT
+  status          String     @default("TODO")    // TODO | IN_PROGRESS | COMPLETED
+  dueDate         String?
+  routineSchedule String?
+  assignedId        String?
+  assignedName      String
+  assignedRole      String?
+  assignedInitial   String?
+  assignedAvatarUrl String?    @db.Text
+  location          String?
+  actionRoute     String?
+  actionLabel     String?
+  shiftId         String?
+  shift           FarmShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  systemMetric       Json?
+  batchInfo          Json?
+  alertBadge         String?
+  completedAt        String?
+  completedTimestamp DateTime?
+  orderIndex         Int           @default(0)
+  createdById        String?
+  logs               FarmTaskLog[]
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([status])
+  @@index([division])
+  @@index([shiftId])
+  @@index([completedTimestamp])
+  @@index([createdAt])
+}
+
+model FarmTaskLog {
+  id                 String    @id @default(uuid())
+  taskId             String
+  task               FarmTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  logDate            String    // YYYY-MM-DD (Asia/Jakarta)
+  title              String
+  division           String
+  taskType           String    @default("ROUTINE") // ROUTINE | ADHOC
+  priority           String    @default("NORMAL")
+  status             String    @default("TODO")    // TODO | IN_PROGRESS | COMPLETED
+  assignedId         String?
+  assignedName       String
+  assignedRole       String?
+  assignedInitial    String?
+  assignedAvatarUrl  String?   @db.Text
+  shiftId            String?
+  shiftName          String?
+  shiftEndTime       String?
+  cutoffTime         String?
+  dueDate            String?
+  location           String?
+  completedAt        String?
+  completedTimestamp DateTime?
+  completedById      String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([taskId, logDate])
+  @@index([logDate])
+  @@index([division, logDate])
+  @@index([assignedId, logDate])
+  @@index([status, logDate])
+}
+
+model BreedingProgram {
+  id                String           @id @default(uuid())
+  batchCode         String           @unique
+  containerCode     String
+  subCategoryId     String?
+  subCategory       SubCategory?     @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  productCategoryId String?
+  productCategory   ProductCategory? @relation(fields: [productCategoryId], references: [id], onDelete: SetNull)
+  speciesName       String
+  strain            String
+  formType          String
+  sireInfo          String
+  damInfo           String
+  pairingDate       DateTime
+  expectedHatchDate DateTime
+  hatchDate         DateTime?
+  status            String           @default("PAIRING") // PAIRING | EGGS_LAID | HATCHED | POURED_TO_POND | FAILED
+  notes             String?          @db.Text
+  createdById       String?
+  pondBatches       FishPondBatch[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([status])
+  @@index([subCategoryId])
+  @@index([productCategoryId])
+  @@index([containerCode])
+}
+
+model FishPond {
+  id          String          @id @default(uuid())
+  code        String          @unique
+  name        String
+  blockArea   String?
+  capacity    Int?
+  notes       String?         @db.Text
+  createdById String?
+  batches     FishPondBatch[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([code])
+}
+
+model FishPondBatch {
+  id                   String           @id @default(uuid())
+  pondId               String
+  pond                 FishPond         @relation(fields: [pondId], references: [id], onDelete: Cascade)
+  breedingProgramId    String?
+  breedingProgram      BreedingProgram? @relation(fields: [breedingProgramId], references: [id], onDelete: SetNull)
+  batchCode            String
+  subCategoryId        String?
+  subCategory          SubCategory?     @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  productCategoryId    String?
+  productCategory      ProductCategory? @relation(fields: [productCategoryId], references: [id], onDelete: SetNull)
+  speciesName          String
+  strain               String
+  formType             String
+  sireInfo             String?
+  damInfo              String?
+  hatchDate            DateTime
+  pouredDate           DateTime         @default(now())
+  targetMoveAgeDays    Int              @default(45)
+  initialQty           Int
+  deadOrCulledQty      Int              @default(0)
+  transferredToRackQty Int              @default(0)
+  currentQty           Int
+  status               String           @default("ACTIVE") // ACTIVE | COMPLETED
+  feedStage            String?
+  notes                String?          @db.Text
+  createdById          String?
+  rackGroups           FishRackGroup[]
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  @@index([pondId, status])
+  @@index([status])
+  @@index([subCategoryId])
+  @@index([productCategoryId])
+}
+
+model FishRackGroup {
+  id                String               @id @default(uuid())
+  rackCode          String
+  pondBatchId       String?
+  pondBatch         FishPondBatch?       @relation(fields: [pondBatchId], references: [id], onDelete: SetNull)
+  sourcePondCode    String?
+  sourceBatchCode   String?
+  subCategoryId     String?
+  subCategory       SubCategory?         @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  productCategoryId String?
+  productCategory   ProductCategory?     @relation(fields: [productCategoryId], references: [id], onDelete: SetNull)
+  speciesName       String
+  strain            String
+  formType          String
+  variantLabel      String               @default("Standard")
+  grade             String               @default("Grade A")
+  hatchDate         DateTime
+  movedToRackDate   DateTime             @default(now())
+  qcStatus          String               @default("GROOMING_MUTATION") // GROOMING_MUTATION | QUARANTINE | READY_FOR_SALE | EMPTY
+  initialQty        Int
+  deadQty           Int                  @default(0)
+  injectedQty       Int                  @default(0)
+  currentQty        Int
+  notes             String?              @db.Text
+  createdById       String?
+  injections        FishStockInjection[]
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([rackCode])
+  @@index([qcStatus])
+  @@index([subCategoryId])
+  @@index([productCategoryId])
+  @@index([pondBatchId])
+}
+
+model FishStockInjection {
+  id               String        @id @default(uuid())
+  rackGroupId      String
+  rackGroup        FishRackGroup @relation(fields: [rackGroupId], references: [id], onDelete: Cascade)
+  productId        String
+  product          Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productVariantId String?
+  variantSize      String?
+  quantityInjected Int
+  rackCode         String
+  sourcePondCode   String?
+  sourceBatchCode  String?
+  speciesName      String
+  strain           String
+  formType         String
+  grade            String
+  computedAgeDays  Int
+  computedAgeLabel String
+  injectedById     String?
+  injectedByName   String
+  notes            String?       @db.Text
+  injectedAt       DateTime      @default(now())
+
+  @@index([productId, injectedAt])
+  @@index([rackGroupId])
 }
 
 

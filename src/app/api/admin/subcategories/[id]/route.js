@@ -56,11 +56,24 @@ export async function PUT(request, { params }) {
       where: { id },
       data: dataToUpdate,
       include: {
+        categories: {
+          orderBy: { orderIndex: 'asc' },
+          include: {
+            _count: {
+              select: {
+                products: {
+                  where: { isArchived: false },
+                },
+              },
+            },
+          },
+        },
         _count: {
           select: {
             products: {
               where: { isArchived: false },
             },
+            categories: true,
           },
         },
       },
@@ -79,10 +92,22 @@ export async function DELETE(request, { params }) {
 
     const existing = await prisma.subCategory.findUnique({
       where: { id },
+      include: {
+        _count: { select: { categories: true } },
+      },
     });
 
     if (!existing) {
       return NextResponse.json({ error: 'Sub-kategori tidak ditemukan.' }, { status: 404 });
+    }
+
+    if (existing._count.categories > 0) {
+      return NextResponse.json(
+        {
+          error: `Jenis "${existing.name}" tidak dapat dihapus karena masih memiliki ${existing._count.categories} sub-kategori. Hapus sub-kategori di dalamnya terlebih dahulu.`,
+        },
+        { status: 400 }
+      );
     }
 
     const activeProductsCount = await prisma.product.count({

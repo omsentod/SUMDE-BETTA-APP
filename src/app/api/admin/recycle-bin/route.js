@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
   try {
-    await requirePermission(request, ['products:view', 'products:manage']);
+    await requirePermission(request, ['products:delete', 'products:manage']);
 
     const { searchParams } = new URL(request.url);
     const filterType = (searchParams.get('type') || 'ALL').toUpperCase();
@@ -59,7 +59,7 @@ export async function GET(request) {
     // Normalisasi Entitas Lain
     const otherRows = otherItems.map((item) => {
       let group = 'OTHER';
-      if (item.entityType === 'DEPARTMENT' || item.entityType === 'SUBCATEGORY') group = 'CATEGORY';
+      if (item.entityType === 'DEPARTMENT' || item.entityType === 'SUBCATEGORY' || item.entityType === 'PRODUCT_CATEGORY') group = 'CATEGORY';
       else if (item.entityType === 'EVENT') group = 'EVENT';
       else if (item.entityType === 'USER') group = 'USER';
       else if (item.entityType === 'ROLE') group = 'ROLE';

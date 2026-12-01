@@ -128,6 +128,36 @@ export async function restoreRecycleItem(id) {
       break;
     }
 
+    case 'PRODUCT_CATEGORY': {
+      const payload = cleanRecordData(data, ['subCategory', 'products', 'breedingPrograms', 'pondBatches', 'rackGroups', '_count']);
+      if (payload.createdAt) payload.createdAt = new Date(payload.createdAt);
+      if (payload.updatedAt) payload.updatedAt = new Date(payload.updatedAt);
+
+      const parentSub = await prisma.subCategory.findUnique({ where: { id: payload.subCategoryId } });
+      if (!parentSub) {
+        const fallbackSub = await prisma.subCategory.findFirst({ orderBy: { orderIndex: 'asc' } });
+        if (!fallbackSub) {
+          throw new Error('Tidak dapat memulihkan sub-kategori karena tidak ada Jenis/Kategori induk aktif di sistem.');
+        }
+        payload.subCategoryId = fallbackSub.id;
+      }
+
+      const existingCatSlug = await prisma.productCategory.findUnique({
+        where: {
+          subCategoryId_slug: {
+            subCategoryId: payload.subCategoryId,
+            slug: payload.slug,
+          },
+        },
+      });
+      if (existingCatSlug) {
+        payload.slug = `${payload.slug}-${Date.now().toString().slice(-4)}`;
+      }
+
+      await prisma.productCategory.create({ data: payload });
+      break;
+    }
+
     case 'USER': {
       const payload = cleanRecordData(data, ['orders', 'addresses', 'notifications', 'pushSubscriptions', 'passwordResets']);
       if (payload.createdAt) payload.createdAt = new Date(payload.createdAt);

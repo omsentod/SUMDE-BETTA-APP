@@ -21,8 +21,8 @@ function AdminTelegramContent() {
   const router = useRouter();
   const confirm = useConfirmModal();
 
-  const canView = canUser(currentUser, ['events:telegram', 'events:view', 'events:manage', 'products:view', 'products:manage']);
-  const canManage = canUser(currentUser, ['events:telegram', 'events:manage', 'products:manage']);
+  const canView = canUser(currentUser, ['telegram:view', 'telegram:manage', 'events:telegram']);
+  const canManage = canUser(currentUser, ['telegram:manage', 'events:telegram']);
 
   const [data, setData] = useState({
     config: { isConfigured: false, hasChatId: false, defaultChatId: null },

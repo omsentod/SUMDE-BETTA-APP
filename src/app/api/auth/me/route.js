@@ -5,6 +5,8 @@ import { getRolePermissions } from '@/lib/permissions';
 
 // Source of truth for the client's current user, backed by the httpOnly cookie
 // (replaces reading the user out of localStorage).
+export const dynamic = 'force-dynamic';
+
 export async function GET(request) {
   const session = await getSession(request);
   if (!session) {

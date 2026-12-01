@@ -30,11 +30,8 @@ function GenerateResiPageInner() {
   const fileInputRef = useRef(null);
 
   const canAccess = canUser(currentUser, [
-    'shipping:view',
-    'shipping:manage',
-    'shipping:pickup',
     'shipping:label',
-    'orders:view',
+    'shipping:manage',
   ]);
 
   // Antrean resi offline (disimpan di browser state + localStorage)

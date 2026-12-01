@@ -144,6 +144,45 @@ export function isOuterJava(postalCode, province = '') {
   return false;
 }
 
+export async function resolveShippingFishCount(items) {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+
+  const needsLookup = items.some(
+    (i) => i && i._resolvedUnitCount == null && i.productId && (i.variantId || i.selectedSize)
+  );
+
+  let variantRows = [];
+  if (needsLookup) {
+    const productIds = [...new Set(items.map((i) => i?.productId).filter(Boolean))];
+    if (productIds.length > 0) {
+      variantRows = await prisma.productVariant.findMany({
+        where: { productId: { in: productIds } },
+        select: { id: true, productId: true, size: true, unitCount: true },
+      });
+    }
+  }
+
+  return items.reduce((sum, i) => {
+    const qty = Math.max(1, parseInt(i?.quantity, 10) || 1);
+    let unitCount = parseInt(i?._resolvedUnitCount, 10);
+    if (!Number.isInteger(unitCount) || unitCount < 1) {
+      let matched = null;
+      if (i?.variantId) {
+        matched = variantRows.find((v) => v.id === i.variantId) || null;
+      }
+      if (!matched && i?.productId && i?.selectedSize) {
+        const targetSize = String(i.selectedSize).trim().toLowerCase();
+        matched = variantRows.find(
+          (v) => v.productId === i.productId && String(v.size || '').trim().toLowerCase() === targetSize
+        ) || null;
+      }
+      const dbUnit = parseInt(matched?.unitCount, 10);
+      unitCount = Number.isInteger(dbUnit) && dbUnit >= 1 ? dbUnit : 1;
+    }
+    return sum + qty * unitCount;
+  }, 0);
+}
+
 export async function fetchRates({ destinationPostal, destinationCity: _destinationCity, destinationProvince, items }) {
   const cfg = config();
   if (!Array.isArray(items) || items.length === 0) {
@@ -156,7 +195,7 @@ export async function fetchRates({ destinationPostal, destinationCity: _destinat
     err.status = 400; throw err;
   }
 
-  const totalQty = items.reduce((sum, i) => sum + (parseInt(i.quantity) || 1), 0);
+  const totalQty = await resolveShippingFishCount(items);
   const packagesKg = Math.max(1, Math.ceil(totalQty / cfg.itemsPerKg));
   const weightGrams = packagesKg * 1000;
 
@@ -393,7 +432,7 @@ export async function autoBookOrderShipment(orderOrId) {
     const orderId = typeof orderOrId === 'string' ? orderOrId : orderOrId.id;
     order = await prisma.order.findUnique({
       where: { id: orderId },
-      include: { items: { include: { product: true } } }
+      include: { items: { include: { product: true, variant: true } } }
     });
   }
 
@@ -407,7 +446,10 @@ export async function autoBookOrderShipment(orderOrId) {
     return order;
   }
 
-  const totalQty = (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0);
+  const totalQty = (order.items || []).reduce((sum, item) => {
+    const unitCount = Math.max(1, parseInt(item.unitCount, 10) || parseInt(item.variant?.unitCount, 10) || 1);
+    return sum + (item.quantity || 1) * unitCount;
+  }, 0);
   const shipmentData = await createShipment(order, totalQty);
 
   const freshWaybill =

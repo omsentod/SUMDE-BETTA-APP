@@ -15,6 +15,8 @@ import {
   normalizeWhatsAppNumber,
   buildBuyerCheckoutMessage,
   buildBuyerWhatsAppUrl,
+  getLiveItemImage,
+  LIVE_ITEM_PLACEHOLDER_IMAGE,
 } from '@/lib/tiktokLive';
 import styles from './tiktokLive.module.css';
 
@@ -212,7 +214,7 @@ function getEmptyCopy(statusFilter, hasSearchOrAccount, waFilter, dateFilter) {
 export default function AdminTikTokLivePage() {
   const { currentUser, isLoading: authLoading } = useAuth();
   const router = useRouter();
-  const canView = canUser(currentUser, ['events:tiktok', 'events:view', 'events:manage', 'orders:view', 'orders:manage', 'products:view']);
+  const canView = canUser(currentUser, ['tiktok:view', 'tiktok:manage', 'events:tiktok']);
 
   const { toast } = useToast();
   const toastRef = useRef(toast);
@@ -999,9 +1001,12 @@ export default function AdminTikTokLivePage() {
                 <>
                   <div className={styles.expandItemLeft}>
                     <img
-                      src={item.image || '/images/placeholder.png'}
+                      src={getLiveItemImage(item.image)}
                       alt={item.name}
                       className={styles.itemThumb}
+                      onError={(e) => {
+                        e.currentTarget.src = LIVE_ITEM_PLACEHOLDER_IMAGE;
+                      }}
                     />
                     <div className={styles.expandItemInfo}>
                       <span className={styles.expandItemName}>{item.name}</span>

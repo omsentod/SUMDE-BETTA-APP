@@ -4,6 +4,7 @@ import { createCheckoutSession } from '@/lib/doku';
 import { PAYMENT_METHODS } from '@/lib/paymentFee';
 import { markChannelInactive, isChannelRuntimeInactive } from '@/lib/channelStatus';
 import { isOrderExpired } from '@/lib/orderExpiry';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 export async function POST(request) {
   try {
@@ -47,6 +48,7 @@ export async function POST(request) {
         where: { id: order.id },
         data: { status: 'PAID' },
       });
+      await syncOrderOperationalTasksSafe(prisma, { trigger: 'paid' });
       return NextResponse.json({
         success: true,
         paymentUrl: callbackUrl,

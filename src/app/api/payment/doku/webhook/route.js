@@ -6,6 +6,8 @@ import { createNotification, notifyAllAdmins } from '@/lib/notification';
 import { sendMail, orderPaidEmailTemplate } from '@/lib/email';
 import { updateTelegramDropMessage, callTelegramApi, isTelegramConfigured, broadcastLiveRecap } from '@/lib/telegram';
 import { autoBookOrderShipment } from '@/lib/shipping';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
+import { applyOrderStockDeltaTx } from '@/lib/variantStock';
 
 const requestTarget = '/api/payment/doku/webhook';
 
@@ -26,43 +28,11 @@ function signaturesMatch(received, expected) {
   return crypto.timingSafeEqual(a, b);
 }
 
-// Decrement stock for a paid order, respecting selectedSize when present (P2-b).
-// Runs inside a transaction. Stock is only touched here (on payment), never at
-// order creation, so abandoned PENDING orders no longer consume stock.
+// Decrement stock for a paid order, respecting selectedSize, unitCount, and
+// bundleItems when present. Runs inside a transaction. Stock is only touched
+// here (on payment), never at order creation.
 async function decrementStockForOrder(tx, order) {
-  for (const item of order.items) {
-    if (!item.productId) continue; // Custom TikTok Live item tidak memotong stok katalog web
-    if (item.variantId) {
-      await tx.productVariant.update({
-        where: { id: item.variantId },
-        data: { stock: { decrement: item.quantity } },
-      });
-      const variants = await tx.productVariant.findMany({
-        where: { productId: item.productId },
-      });
-      const newTotalQty = variants.reduce((sum, v) => sum + Math.max(0, v.stock), 0);
-      await tx.product.update({
-        where: { id: item.productId },
-        data: {
-          quantity: newTotalQty,
-          isSold: newTotalQty === 0,
-          soldCount: { increment: item.quantity },
-        },
-      });
-    } else {
-      const product = item.product;
-      if (!product) continue;
-      const newTotalQty = Math.max(0, product.quantity - item.quantity);
-      await tx.product.update({
-        where: { id: product.id },
-        data: {
-          quantity: newTotalQty,
-          isSold: newTotalQty === 0,
-          soldCount: { increment: item.quantity },
-        },
-      });
-    }
-  }
+  await applyOrderStockDeltaTx(tx, order, 'decrement');
 }
 
 export async function POST(request) {
@@ -180,6 +150,8 @@ export async function POST(request) {
         await tx.order.update({ where: { id: actualOrderId }, data: { status: 'PAID' } });
       });
       console.log(`Doku Webhook: Order ${actualOrderId} paid → PAID, stock updated.`);
+
+      await syncOrderOperationalTasksSafe(prisma, { trigger: 'paid' });
 
       // Otomatis booking shipment kurir Biteship saat pesanan lunas.
       // Status pesanan TETAP 'PAID'.

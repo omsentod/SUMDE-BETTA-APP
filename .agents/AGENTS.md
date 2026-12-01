@@ -205,6 +205,104 @@
     node scratch/optimize_existing_images.js
     ```
 
+## 19. Operational Task Manager Workspace (/tasks) & Farm ERP UI/UX Standards
+- **Pemisahan dari Admin ERP & Toko**: Workspace `/tasks` TIDAK BOLEH mewarisi `AdminSidebar` maupun layout toko publik (ditangani di `LayoutWrapper.js`). Ini adalah ruang kerja mandiri khusus eksekusi harian dan supervisi operasional farm.
+- **Prinsip Solid Color Mutlak (Zero Gradients, Zero Translucent Tints, Zero Glassmorphism)**:
+  - Dilarang keras menggunakan warna gradasi (*gradient*), latar belakang transparan (*glassmorphism/rgba blur*), atau warna pastel pudar jika diperintahkan memberi warna.
+  - Seluruh komponen, kartu, tombol, dan sidebar WAJIB menggunakan warna **SOLID** murni yang tegas dan kontras tinggi.
+- **Sidebar Warna SOLID ORANGE (Aturan Baku)**:
+  - Latar belakang sidebar `/tasks` WAJIB menggunakan warna **SOLID ORANGE** (`#EA580C` pada mode terang / *light mode*, `#7C2D12` atau `#8C2C07` solid burnt orange pada mode gelap / *dark mode*). Jangan pernah menggantinya menjadi warna putih pudar atau krem pucat.
+  - Tipografi di dalam sidebar wajib menggunakan warna putih bersih kontras tinggi (`#FFFFFF` untuk judul/label, `#FFEDD5` untuk teks sekunder/role).
+  - Nav item aktif (*active tab*) wajib menggunakan warna solid dark-orange (`#9A3412` di light mode, `#5A1E08` di dark mode) dengan aksen garis kiri 3px solid putih (`#FFFFFF`) atau kuning keemasan.
+  - Badge counter pada nav item wajib kontras (solid `#C2410C` teks putih, atau solid putih teks `#EA580C` saat aktif).
+- **Unified Hamburger Toggle (Identik dengan Dashboard Admin)**:
+  - Dilarang membuat tombol teks terpisah "Ciutkan / Menu" untuk desktop.
+  - Wajib menggunakan satu tombol hamburger tunggal (`btnMenuToggle`) di pojok kiri atas *topbar* yang konsisten di semua resolusi:
+    - Di layar mobile (<1024px): Men-toggle *drawer* sidebar geser dengan *backdrop*.
+    - Di layar desktop (>=1024px): Men-toggle ciutkan/lebarkan sidebar (*collapse/expand*), sehingga board langsung melebar 100% penuh saat sidebar ditutup.
+- **Kanban Board Status-Differentiated Colors (`trelloCanvas`) & Trello-Style Card Pop-up Modal**:
+  - Setiap kolom kanban status WAJIB memiliki identitas warna kontras berbeda secara visual agar dapat dipilah dalam sekali lirik:
+    - Kolom Antrean (To-Do): Nuansa Slate-Blue (`#F1F5F9`, border atas 3px solid `#3B82F6`, badge biru)
+    - Kolom Mendesak (Urgent): Nuansa Rose-Red (`#FFF5F5`, border atas 3px solid `#EF4444`, badge merah)
+    - Kolom Sedang Berjalan (In Progress): Nuansa Amber-Orange (`#FFFBEB`, border atas 3px solid `#F59E0B`, badge amber)
+    - Kolom Selesai (Completed): Nuansa Emerald-Green (`#F0FDF4`, border atas 3px solid `#10B981`, badge hijau)
+  - **TIDAK BOLEH ASAL PENCET PANAH UNTUK LANJUT PROSES (Aturan Baku)**:
+    - Dilarang menaruh tombol panah kecil di permukaan kartu yang langsung mengubah status secara serampangan tanpa membaca konteks.
+    - **Setiap kartu di Kanban board dan baris di tabel WAJIB di-klik dulu lalu memunculkan Pop-up Modal seperti Trello** (`activeDetailTask`):
+      - Modal menampilkan judul tugas lengkap, divisi, tingkat urgensi, instruksi SOP terperinci, staf penanggung jawab (PIC), jam/timeline kerja, lokasi kolam/ruangan, serta metrik & link operasional admin.
+      - Di dalam modal terdapat **Panel Alur Kerja (Workflow Step Actions)**: Tombol aksi utama bertahap ("Mulai Kerjakan", "Tandai Selesai", "Buka Kembali") serta pemilih status eksplisit (Antrean -> Berjalan -> Selesai) yang diubah dengan intensi sadar setelah membaca instruksi SOP.
+  - Kartu di dalam kolom berlatar putih bersih (`#FFFFFF`) dengan border tipis 1px solid, ber-cursor pointer (`cursor: pointer`), dan memiliki hint halus "Buka SOP".
+- **Mode List = Filament / Linear Minimalist Operational Table (Anti-AI-Slop Table Design)**:
+  - Tampilan mode list BUKAN tumpukan kartu acak atau tabel berbuih pill warna-warni, melainkan **Tabel Operasional Minimalis Presisi Tinggi** (standar Linear / Filament / Stripe):
+    - **Zero Raw Emojis**: Dilarang keras menaruh karakter emoji mentah di tombol filter, header tabel, indikator prioritas, maupun badge kolom.
+    - **Filter Bar Minimalis**: Menggunakan tombol tab bersih (`.listTabBtn`) berisikan label teks dan counter angka abu-abu halus (`.tabBadge`): `Semua`, `Mendesak & Dadakan`, `Rutin Harian`, `Tugas Dadakan`, `Belum Selesai`, `Selesai`.
+    - **Minimalist Priority Dot Indicator**: Indikator urgensi menggunakan pola titik 6px (`.priorityDotGroup`):
+      - Mendesak / Dadakan: Titik merah solid (`.dotUrgent`, `#EF4444`) + teks merah semi-bold (`.priorityTextUrgent`) "Mendesak" / "Dadakan".
+      - Prioritas Tinggi: Titik amber solid (`.dotHigh`, `#F59E0B`) + teks amber (`.priorityTextHigh`) "Tinggi".
+      - Prioritas Normal: Titik slate solid (`.dotNormal`, `#94A3B8`) + teks slate (`.priorityTextNormal`) "Normal".
+    - **Header Kolom Interaktif**: Dilengkapi vector SVG chevrons halus yang berputar rapi saat di-sortir (Urgensi, Waktu/Jadwal).
+    - **Tipografi Bersih & Metadata Chips**: Judul tugas 13px semi-bold, deskripsi SOP 12px text-slate-500, metadata metric & alert berupa chip ringkas 11px ber-border halus (`.metaChip`, `.metaChipAlert`).
+    - **Aksi Baris Tenang**: Tombol tautan cepat (`.btnActionLink`) dan toggle status alur (`.btnStatusToggle`) dengan icon SVG, tanpa tombol mencolok yang memadati baris.
+- **Sidebar Bersih & Tanpa AI-Slop Status Pills**:
+  - Dilarang menambahkan badge status verbal yang bertele-tele dan kekanak-kanakan di menu navigasi sidebar (seperti "1 Kritis", "Aman", "12 QC"). Navigasi sidebar hanya menampilkan counter numerik bersih jika diperlukan.
+  - Sidebar diisi modul terstruktur: Bagian atas memuat Modul Operasional (Task Manager, Agenda & Jam Kerja, Kartu Stok Packing, Kartu Stok Ikan & Farm); bagian bawah memuat Ringkasan Tugas (`.sidebarSummaryCard`) berlatar solid kontras tinggi yang menampilkan metrik kunci (Total Tugas, Selesai Hari Ini, Tingkat Selesai).
+- **Tipografi Standar Figma (Inter) & Skala Hierarki Ketat**:
+  - Seluruh teks wajib menggunakan font `var(--font-inter), 'Inter', sans-serif`.
+  - Skala ukuran font wajib proporsional:
+    - Heading H1: `18px` (`1.125rem`), font-weight 600, tracking `-0.015em`.
+    - Section / Card Title: `14px`–`15px`, font-weight 600.
+    - Table Data & Body: `13px` (`0.8125rem`), font-weight 500/400.
+    - Deskripsi SOP / Meta: `12px` (`0.75rem`), text-slate-500.
+    - Badges / Pill Tags / Labels: `11px` (`0.6875rem`), font-weight 600, letter-spacing `0.04em`.
+    - Big Stat Widget Number: `24px` (`1.5rem`), font-weight 700.
+- **Tata Kelola Farm ERP & Pemisahan Wewenang (Segregation of Duties)**:
+  - Divisi Breeder: Mengelola siklus biologi (pairing, busa telur, kolam nursery burayak). Dilarang menyuntikkan stok langsung ke web toko.
+  - Divisi Penjaga Stok Farm (Farm Keeper & QC): Gatekeeper mutlak yang melakukan panen nursery ke soliter, karantina penyakit, adaptasi pakan, grading form (A/VIP/Reject), foto/video flaring, dan satu-satunya yang berwenang menekan tombol "Suntik Stok ke Katalog Toko (`Product`)".
+  - Divisi Packing & Gudang: Mengelola bahan habis pakai kemasan (kardus styrofoam S/M/L, plastik PE double, gas oksigen murni, label thermal), menghitung HPP packing otomatis per order, dan memicu restock alert saat stok kardus menembus batas kritis.
+- **Tipografi Brand Navbar ("SUMDE ERP")**:
+  - Font judul brand di navbar `/tasks` WAJIB menggunakan `font-family: 'Plus Jakarta Sans', var(--font-main, sans-serif)` dengan `font-weight: 800`, tracking `0.5px`, teks kapital (`SUMDE ERP` dengan `ERP` beraksen orange solid `#EA580C`), disertai logo gambar `/img/logo.png` agar selaras 100% dengan visual identitas logo halaman toko.
+- **Peletakan Tombol Aksi ("+ Buat Tugas") Sesuai Porsi**:
+  - Tombol "+ Buat Tugas" DILARANG ditaruh di navbar/topbar global yang mencakup semua tab.
+  - Peletakan WAJIB kontekstual pada sub-toolbar (`subBar`) modul yang bersangkutan (misal: di kanan search box pada tab Board & Tabel List Tugas). Modul Agenda memiliki tombol tersendiri "+ Tambah Rutinitas" di headernya.
+- **Dark Mode Default & Theme Toggle di Semua Header**:
+  - Tema default aplikasi dikembalikan ke **Dark Mode** (`[data-theme="dark"]`).
+  - Tombol toggle tema (ikon matahari / bulan) wajib hadir di seluruh header navigasi:
+    1. Toko Online (`src/components/Header.js`) — desktop & mobile drawer.
+    2. Admin Dashboard (`src/components/AdminHeader.js`) — di samping WorkspaceSwitcher.
+    3. Task & Farm ERP (`src/app/tasks/page.js`) — di `topActions` di samping WorkspaceSwitcher.
+- **Workspace Switcher Menu (Tombol Navigasi 3 Ruang Kerja)**:
+  - Mengintegrasikan navigasi cepat antara 3 ruang kerja utama:
+    1. **Dashboard Admin** (`/admin/dashboard`) — Penjualan, pesanan, katalog & laporan.
+    2. **Toko Online** (`/`) — Etalase publik & galeri ikan hias pembeli.
+    3. **Task & Farm ERP** (`/tasks`) — Board tugas, agenda harian, kartu stok packing & breeding.
+  - **ISOLASI TOTAL DARI TOKO PUBLIK**: Tombol ini HANYA hadir di `/tasks` dan `AdminHeader`. Dilarang keras memunculkannya di header toko publik (`Header.js`).
+- **Tugas Dadakan (ADHOC) Masuk Kategori Urgent Mutlak**:
+  - Setiap tugas dadakan (`taskType: 'ADHOC'`) di Farm ERP merepresentasikan kebutuhan darurat/insidental hari ini (misal: telur turun harus angkat indukan betina, cuaca ekstrem hujan dingin, stok kardus kritis, ikan soliter butuh karantina mendesak).
+  - Tugas dadakan WAJIB secara otomatis memiliki prioritas `URGENT` dan masuk ke kolom **Mendesak & Dadakan** (`col-urgent`) pada Kanban board, dengan aksen visual garis merah di tepi kiri kartu (`.trelloCardUrgent`) serta badge merah `Dadakan (Urgent)`.
+  - Di form modal tambah tugas, pemilihan jenis `Dadakan (Hari Ini Saja)` otomatis mengunci prioritas ke `Mendesak (Otomatis)` dan menetapkan tenggat waktu ke `Hari Ini, Segera (Mendesak)`.
+  - Di mode Tabel List dan Agenda, filter `Mendesak & Dadakan` mencakup semua tugas berprioritas `URGENT` maupun bertipe `ADHOC`.
+- **Trello Card Design System & Tactile Physics (Aturan Baku Kartu Kanban)**:
+  - **Dilarang Menampilkan Tombol Buka Halaman di Permukaan Kartu**:
+    - DILARANG menaruh tombol tautan pembuka halaman/modul eksternal (`task.actionRoute` seperti "Scan Packing", "Cetak Resi", "Buka Katalog", atau teks "Buka SOP") di atas permukaan kartu Kanban maupun baris tabel list.
+    - Tombol-tombol navigasi eksternal tersebut WAJIB dipindahkan secara eksklusif ke dalam **Pop-up Modal SOP Trello** (`activeDetailTask`).
+    - Kartu Kanban hanya menampilkan baris bawah ringkas: Staf PIC (avatar + nama) di sebelah kiri, dan Due Date Badge (ikon jam + tanggal) di sebelah kanan tanpa elemen yang meluber keluar kartu.
+  - **Palet Warna Trello & Kontras Tinggi**:
+    - Judul kartu menggunakan deep slate navy-charcoal (`#172B4D`) dengan font-weight 500/600 (bukan hitam pekat atau abu-abu pudar) di mode terang, dan `#F8FAFC` di mode gelap.
+    - Teks sekunder, deskripsi SOP, dan nama PIC menggunakan slate-gray (`#44546F`) di mode terang, dan `#94A3B8` di mode gelap.
+    - Border default menggunakan hairline slate tint halus (`rgba(9, 30, 66, 0.14)`).
+  - **Elevasi & Shadow Fisik Lapisan Kartu**:
+    - Resting state: Layered subtle shadow (`box-shadow: 0px 1px 1px rgba(9, 30, 66, 0.25), 0px 0px 1px rgba(9, 30, 66, 0.31)`), border radius 8px, background `#FFFFFF` (di dark mode `#161A23`).
+    - Hover state: Trello soft blue focus border (`border-color: #388BFF`), elevated lift shadow (`box-shadow: 0px 1px 1px rgba(9, 30, 66, 0.25), 0px 4px 8px -2px rgba(9, 30, 66, 0.18)`), smooth `transform: translateY(-2px)`.
+    - Active / Click state: Tactile physical press (`transform: translateY(0px) scale(0.985)`), `box-shadow: 0px 1px 2px rgba(9, 30, 66, 0.25)`, `border-color: #0C66E4`.
+  - **Trello Label Tags & Chips**:
+    - Label kategori divisi, tipe tugas, dan status menggunakan chip standar Trello: padding `2px 7px`, border-radius `4px`, font-size `11px`, font-weight `700`, uppercase, letter-spacing `0.04em`.
+    - Palet pastel lembut dengan teks kontras tinggi: Hijau lembut (`#D6F0E0` / `#1F845A`) untuk Breeder/Selesai, Biru lembut (`#CCE0FF` / `#0C66E4`) untuk Rutin/Operasional, Merah koral lembut (`#FFD2CC` / `#AE2A19`) untuk Mendesak/Dadakan, Ungu lembut (`#F3E0FD` / `#8270DB`) untuk Gudang/Packing.
+  - **Trello Due Date Badges**:
+    - Menampilkan icon jam vector SVG dengan status visual: Merah koral (`#FFE5E5` / `#C93B2B`) untuk tugas mendesak/hari ini, Hijau lembut (`#E3FCEF` / `#216E4E`) untuk tugas selesai.
+  - **Detail Modal Trello Window (Pusat Eksekusi Modul & Aksi Alur Kerja)**:
+    - Modal SOP kartu memiliki max-width 720px, border-radius 12px, header terstruktur `#F8FAFC` (`#161A23` dark), judul kartu 18px semi-bold (`#172B4D` / `#F8FAFC`), dan tombol aksi samping (*status step buttons*) bergaya pill abu-abu Trello (`rgba(9, 30, 66, 0.04)` dengan hover `#091E4210`).
+    - **Pusat Tombol Eksekusi Modul (`detailActionRouteBox`)**: Tombol untuk membuka halaman kerja/modul operasional (misal: "Buka Halaman: Scan Packing", "Buka Halaman: Cetak Resi", "Buka Halaman: Karantina Soliter") ditampilkan secara lega dan nyaman di dalam badan modal dan sidebar modal.
+
 
 
 

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
   try {
-    await requirePermission(request, ['events:view', 'events:manage', 'orders:view', 'products:view']);
+    await requirePermission(request, ['tiktok:view', 'tiktok:manage', 'events:tiktok']);
 
     const [accounts, rawTeamUsers] = await Promise.all([
       prisma.tikTokAccount.findMany({
@@ -42,7 +42,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    await requirePermission(request, ['events:manage', 'orders:update', 'products:manage']);
+    await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
 
     const { name, handle, avatar, hostUserId } = await request.json();
     const cleanName = String(name || '').trim().slice(0, 80);
@@ -99,7 +99,7 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
-    await requirePermission(request, ['events:manage', 'orders:update', 'products:manage']);
+    await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
 
     const { id, name, handle, isActive, avatar, hostUserId } = await request.json();
     if (!id) {
@@ -175,7 +175,7 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
-    await requirePermission(request, ['events:manage', 'orders:update', 'products:manage']);
+    await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) {

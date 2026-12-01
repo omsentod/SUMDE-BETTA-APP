@@ -8,6 +8,11 @@ import { useCart } from '@/context/CartContext';
 import SizePickerModal from './SizePickerModal';
 import { parseYouTubeId } from '@/lib/productImages';
 import { getEffectiveUnitPrice } from '@/lib/wholesale';
+import {
+    computeProductTotalStock,
+    getVariantUnitCount,
+    resolveVariantsWithComputedBundles,
+} from '@/lib/variants';
 
 function extractImageUrl(item) {
     if (!item) return null;
@@ -118,16 +123,15 @@ export default function ProductCardVIP({
 
     // Normalisasi varian & stok
     const variantList = useMemo(() => {
-        return Array.isArray(variants) && variants.length > 0
+        const rawList = Array.isArray(variants) && variants.length > 0
             ? variants
             : (Array.isArray(sizes) && sizes.length > 0
-                ? sizes.map((s) => ({ size: s.size, stock: s.quantity, price: null, imageUrl: null }))
+                ? sizes.map((s) => ({ size: s.size, stock: s.quantity, price: null, imageUrl: null, unitCount: 1 }))
                 : []);
+        return resolveVariantsWithComputedBundles(rawList);
     }, [variants, sizes]);
 
-    const totalStock = variantList.length > 0
-        ? variantList.reduce((sum, s) => sum + (Number(s.stock ?? s.quantity) || 0), 0)
-        : (Number(quantity) || 0);
+    const totalStock = computeProductTotalStock(variantList, quantity);
 
     const effectiveSold = Boolean(isSold || totalStock <= 0);
     const hasSizes = variantList.length > 0;
@@ -201,7 +205,12 @@ export default function ProductCardVIP({
 
     const commitAddToCart = (selectedSize, variant, chosenQty = 1) => {
         const basePrice = variant?.price !== null && variant?.price !== undefined ? variant.price : price;
-        const itemPrice = getEffectiveUnitPrice({ price, isWholesale, wholesaleTiers }, variant, chosenQty);
+        const unitCount = getVariantUnitCount(variant);
+        const itemPrice = getEffectiveUnitPrice(
+            { price, isWholesale, wholesaleTiers },
+            variant,
+            chosenQty * unitCount
+        );
         const itemImage = variant?.imageUrl || image;
         addToCart({
             ...productPayload,
@@ -211,6 +220,7 @@ export default function ProductCardVIP({
             image: itemImage,
             selectedSize,
             variantId: variant?.id,
+            unitCount,
             isWholesale,
             wholesaleTiers,
         }, chosenQty);

@@ -118,6 +118,10 @@ function AdminSidebarInner({ open: controlledOpen, onClose }) {
   const [userEventsOpen, setUserEventsOpen] = useState(null);
   const isEventsOpen = userEventsOpen !== null ? userEventsOpen : isOnEventsRoute;
 
+  const isOnProductsRoute = pathname.startsWith('/admin/products');
+  const [userProductsOpen, setUserProductsOpen] = useState(null);
+  const isProductsOpen = userProductsOpen !== null ? userProductsOpen : isOnProductsRoute;
+
   const can = useCallback((perm) => canUser(currentUser, perm), [currentUser]);
 
   useEffect(() => {
@@ -144,6 +148,9 @@ function AdminSidebarInner({ open: controlledOpen, onClose }) {
           if (r.status === 401 || r.status === 403) {
             // Sesi kedaluwarsa atau berubah akun di tab lain — matikan interval polling
             if (timer) clearInterval(timer);
+            if (r.status === 401 && typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('sumde:session-expired'));
+            }
             return null;
           }
           return r.ok ? r.json() : null;
@@ -222,19 +229,35 @@ function AdminSidebarInner({ open: controlledOpen, onClose }) {
     { label: 'Retur', href: '/admin/orders?status=RETURNED', active: isOrdersStatus('RETURNED') },
   ];
 
+  const productSubmenuItems = [
+    { label: 'Daftar Produk', href: '/admin/products', active: pathname === '/admin/products' },
+    { label: 'Departemen & Kategori', href: '/admin/products/categories', active: pathname.startsWith('/admin/products/categories') },
+  ];
+
   const eventSubmenuItems = [
     ...(can('events:view')
       ? [{ label: 'Daftar Event', href: '/admin/events', active: pathname.startsWith('/admin/events') }]
       : []),
-    ...((can('events:telegram') || can('events:view') || can('products:view'))
+    ...((can('telegram:view') || can('events:telegram'))
       ? [{ label: 'Broadcast Telegram', href: '/admin/telegram', active: pathname.startsWith('/admin/telegram') }]
       : []),
-    ...((can('events:tiktok') || can('events:view') || can('orders:view') || can('products:view'))
+    ...((can('tiktok:view') || can('events:tiktok'))
       ? [{ label: 'TikTok Live', href: '/admin/tiktok-live', active: pathname.startsWith('/admin/tiktok-live') }]
       : []),
   ];
 
-  const showMasterData = can('products:view') || can('users:view') || can('roles:view') || can('events:view') || can('events:telegram') || can('events:tiktok');
+  const hasEventAccess =
+    can('events:view') ||
+    can('telegram:view') ||
+    can('events:telegram') ||
+    can('tiktok:view') ||
+    can('events:tiktok');
+
+  const showMasterData =
+    can('products:view') ||
+    can('users:view') ||
+    can('roles:view') ||
+    hasEventAccess;
 
   return (
     <>
@@ -328,7 +351,7 @@ function AdminSidebarInner({ open: controlledOpen, onClose }) {
                 </>
               )}
 
-              {(can('shipping:packing') || can('shipping:manage') || can('orders:view')) && (
+              {(can('shipping:packing') || can('shipping:manage')) && (
                 <Link
                   href="/admin/packing"
                   prefetch={false}
@@ -343,7 +366,7 @@ function AdminSidebarInner({ open: controlledOpen, onClose }) {
                 </Link>
               )}
 
-              {(can('shipping:label') || can('shipping:manage') || can('shipping:view') || can('orders:view')) && (
+              {(can('shipping:label') || can('shipping:manage')) && (
                 <Link
                   href="/admin/generate-resi"
                   prefetch={false}
@@ -378,16 +401,49 @@ function AdminSidebarInner({ open: controlledOpen, onClose }) {
             <div className={styles.section}>
               <div className={styles.sectionTitle}>Master Data</div>
               {can('products:view') && (
-                <Link href="/admin/products" prefetch={false} onClick={() => setOpen(false)} className={`${styles.link} ${isActive('/admin/products') ? styles.linkActive : ''}`.trim()}>
-                  <span className={styles.linkContent}>{iconProducts}<span className={styles.linkLabel}>Produk</span></span>
-                </Link>
+                <>
+                  <button
+                    type="button"
+                    className={`${styles.link} ${styles.groupToggle} ${isOnProductsRoute ? styles.linkActive : ''}`.trim()}
+                    onClick={() => setUserProductsOpen(!isProductsOpen)}
+                    aria-expanded={isProductsOpen}
+                    aria-controls="admin-products-submenu"
+                  >
+                    <span className={styles.linkContent}>
+                      {iconProducts}
+                      <span className={styles.linkLabel}>Produk</span>
+                    </span>
+                    <span className={styles.groupToggleRight}>
+                      <span className={`${styles.chevronWrap} ${isProductsOpen ? styles.chevronOpen : ''}`.trim()}>
+                        {iconChevron}
+                      </span>
+                    </span>
+                  </button>
+                  {isProductsOpen && (
+                    <div id="admin-products-submenu" className={styles.submenu}>
+                      {productSubmenuItems.map((it) => (
+                        <Link
+                          key={it.href}
+                          href={it.href}
+                          prefetch={false}
+                          onClick={() => setOpen(false)}
+                          className={`${styles.link} ${styles.subLink} ${it.active ? styles.linkActive : ''}`.trim()}
+                        >
+                          <span className={styles.linkContent}>
+                            <span className={styles.linkLabel}>{it.label}</span>
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
               {(can('users:view') || can('roles:view')) && (
                 <Link href="/admin/users" prefetch={false} onClick={() => setOpen(false)} className={`${styles.link} ${isActive('/admin/users') ? styles.linkActive : ''}`.trim()}>
                   <span className={styles.linkContent}>{iconUsers}<span className={styles.linkLabel}>User & Role</span></span>
                 </Link>
               )}
-              {(can('events:view') || can('events:telegram') || can('events:tiktok') || can('products:view')) && (
+              {hasEventAccess && (
                 <>
                   <button
                     type="button"
@@ -428,7 +484,7 @@ function AdminSidebarInner({ open: controlledOpen, onClose }) {
             </div>
           )}
 
-          {(can('products:delete') || can('products:view') || can('dashboard:view')) && (
+          {(can('products:delete') || can('products:manage')) && (
             <div className={styles.bottomSection}>
               <Link
                 href="/admin/recycle-bin"

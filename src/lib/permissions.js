@@ -144,44 +144,70 @@ export const SYSTEM_PERMISSIONS = [
   },
   {
     module: 'events',
-    moduleLabel: 'Promo & Event Banner (Events)',
-    description: 'Hak akses penjadwalan banner event, flash sale, dan siaran live TikTok.',
+    moduleLabel: 'Promo & Banner Web (Events)',
+    description: 'Hak akses penjadwalan banner event promo, flash sale, dan kampanye etalase web.',
     permissions: [
       {
         key: 'events:view',
         action: 'view',
-        label: 'Lihat Daftar Event',
+        label: 'Lihat Daftar Event Banner',
         description: 'Melihat daftar promo event dan jadwal aktif banner.',
       },
       {
         key: 'events:create',
         action: 'create',
-        label: 'Tambah Event Baru',
+        label: 'Tambah Event Banner Baru',
         description: 'Membuat banner kampanye promosi baru.',
       },
       {
         key: 'events:update',
         action: 'update',
-        label: 'Edit Data Event',
-        description: 'Mengubah judul, link target, foto, dan status aktif.',
+        label: 'Edit Data Event Banner',
+        description: 'Mengubah judul, link target, foto, dan status aktif banner.',
       },
       {
         key: 'events:delete',
         action: 'delete',
-        label: 'Hapus Event',
+        label: 'Hapus Event Banner',
         description: 'Menghapus banner kampanye promo dari sistem.',
       },
+    ],
+  },
+  {
+    module: 'telegram',
+    moduleLabel: 'Broadcast Telegram Bot',
+    description: 'Hak akses integrasi bot channel Telegram untuk siaran drop ikan dan promo.',
+    permissions: [
       {
-        key: 'events:telegram',
-        action: 'custom',
-        label: 'Broadcast Telegram Bot',
-        description: 'Mengirimkan pesan drop ikan dan siaran promo ke channel Telegram.',
+        key: 'telegram:view',
+        action: 'view',
+        label: 'Lihat Riwayat & Status Telegram',
+        description: 'Melihat sesi event broadcast, daftar produk drop, dan status pesan bot.',
       },
       {
-        key: 'events:tiktok',
-        action: 'custom',
-        label: 'TikTok Live Commerce',
-        description: 'Mengelola keranjang live deal dan sinkronisasi pesanan TikTok Live.',
+        key: 'telegram:manage',
+        action: 'manage',
+        label: 'Kirim Siaran Drop & Atur Bot',
+        description: 'Membuat sesi broadcast baru, kirim drop ikan ke Telegram, dan ubah pengaturan bot.',
+      },
+    ],
+  },
+  {
+    module: 'tiktok',
+    moduleLabel: 'TikTok Live Commerce',
+    description: 'Hak akses pengelolaan transaksi live shopping, keranjang deal, dan akun host.',
+    permissions: [
+      {
+        key: 'tiktok:view',
+        action: 'view',
+        label: 'Lihat Dashboard TikTok Live',
+        description: 'Melihat rekap transaksi deal live, keranjang pembeli, dan status pesanan live.',
+      },
+      {
+        key: 'tiktok:manage',
+        action: 'manage',
+        label: 'Kelola Deal & Sinkronisasi Live',
+        description: 'Membuat keranjang live baru, input deal pembeli, tag harga live, dan sinkronisasi ke pesanan.',
       },
     ],
   },
@@ -282,6 +308,128 @@ export const SYSTEM_PERMISSIONS = [
         action: 'manage',
         label: 'Kelola Template Pertanyaan',
         description: 'Menambah, mengubah, dan menghapus template pertanyaan cepat.',
+      },
+    ],
+  },
+  {
+    module: 'tasks',
+    moduleLabel: 'Task Board',
+    description: 'Hak akses pembuatan, pembaruan status, edit, dan penghapusan kartu tugas di halaman /tasks.',
+    permissions: [
+      {
+        key: 'tasks:view',
+        action: 'view',
+        label: 'Lihat Board & Daftar Tugas',
+        description: 'Membuka halaman /tasks dan melihat kartu tugas beserta detail SOP.',
+      },
+      {
+        key: 'tasks:create',
+        action: 'create',
+        label: 'Buat Tugas Baru (Create)',
+        description: 'Menambahkan kartu tugas rutin atau dadakan baru di Trello Board.',
+      },
+      {
+        key: 'tasks:update',
+        action: 'update',
+        label: 'Edit & Pindah Status Tugas (Update)',
+        description: 'Mengubah isi kartu tugas, memindahkan kolom status, atau menandai selesai.',
+      },
+      {
+        key: 'tasks:delete',
+        action: 'delete',
+        label: 'Hapus Tugas (Delete)',
+        description: 'Menghapus kartu tugas operasional dari board.',
+      },
+      {
+        key: 'tasks:reports',
+        action: 'view',
+        label: 'Lihat Laporan Kinerja Task',
+        description: 'Mengakses menu Laporan tugas per Divisi dan per PIC.',
+      },
+      {
+        key: 'tasks:packing_view',
+        action: 'view',
+        label: 'Akses Menu Kartu Stok Packing',
+        description: 'Menampilkan dan mengakses modul Kartu Stok Packing di halaman /tasks.',
+      },
+      {
+        key: 'tasks:breeding_view',
+        action: 'view',
+        label: 'Akses Penuh Kartu Stok Ikan & Farm (Semua Tab)',
+        description: 'Menampilkan seluruh tab Program Breeding, Kolam/Lubukan, dan Rak Ikan (izin penuh view).',
+      },
+      {
+        key: 'tasks:breeding_program_view',
+        action: 'view',
+        label: 'Lihat Tab Program Breeding (Ember Media)',
+        description: 'Melihat siklus pairing indukan di ember media dan perkiraan telur menetas.',
+      },
+      {
+        key: 'tasks:breeding_program_manage',
+        action: 'update',
+        label: 'Kelola Program Breeding & Tuang ke Lubukan',
+        description: 'Membuat/mengedit program pairing ember dan menuang burayak menetas ke lubukan.',
+      },
+      {
+        key: 'tasks:pond_view',
+        action: 'view',
+        label: 'Lihat Tab Kolam & Lubukan (Divisi Kolam)',
+        description: 'Melihat kartu lubukan, jumlah populasi ikan, dan umur pembesaran.',
+      },
+      {
+        key: 'tasks:pond_manage',
+        action: 'update',
+        label: 'Kelola Lubukan & Pindah ke Rak Ikan',
+        description: 'CRUD kartu lubukan, catat afkir/mati, dan transfer ikan ke blok rak isolasi.',
+      },
+      {
+        key: 'tasks:rack_view',
+        action: 'view',
+        label: 'Lihat Tab Rak Ikan & Preview Katalog (Divisi Rak)',
+        description: 'Melihat stok blok rak mutasi/siap jual beserta preview produk katalog dan asal stok.',
+      },
+      {
+        key: 'tasks:rack_manage',
+        action: 'update',
+        label: 'Kelola Blok Rak, Mutasi & Status Siap Jual',
+        description: 'Mengelola kartu rak ikan, status mutasi/karantina/siap jual, dan mortalitas rak.',
+      },
+      {
+        key: 'tasks:rack_inject',
+        action: 'create',
+        label: 'Suntik / Transfer Stok Rak ke Katalog Produk',
+        description: 'Wewenang memindahkan stok ikan siap jual dari rak ke produk di katalog admin.',
+      },
+    ],
+  },
+  {
+    module: 'schedules',
+    moduleLabel: 'Schedule & Variabel Shift Kerja',
+    description: 'Hak akses CRUD variabel shift induk dan jadwal operasional per jam di halaman /tasks.',
+    permissions: [
+      {
+        key: 'schedules:view',
+        action: 'view',
+        label: 'Lihat Jadwal & Shift Kerja',
+        description: 'Melihat jadwal harian per jam dan daftar variabel shift farm.',
+      },
+      {
+        key: 'schedules:create',
+        action: 'create',
+        label: 'Tambah Shift & Jadwal (Create)',
+        description: 'Membuat variabel shift induk baru dan menambahkan jadwal per jam.',
+      },
+      {
+        key: 'schedules:update',
+        action: 'update',
+        label: 'Edit Shift & Jadwal (Update)',
+        description: 'Mengubah jam shift, nama shift, serta isi jadwal harian.',
+      },
+      {
+        key: 'schedules:delete',
+        action: 'delete',
+        label: 'Hapus Shift & Jadwal (Delete)',
+        description: 'Menghapus variabel shift beserta jadwal per jam terkait.',
       },
     ],
   },
@@ -428,6 +576,33 @@ export async function requirePermission(request, requiredPermission) {
       ? requiredPermission.join(' atau ')
       : requiredPermission;
     const err = new Error(`Akses ditolak: Anda tidak memiliki izin (${permLabel}).`);
+    err.status = 403;
+    throw err;
+  }
+
+  return session;
+}
+
+/**
+ * Guard untuk endpoint GET internal (/tasks, /schedules) yang mengizinkan
+ * superadmin dan seluruh staf internal (role non-customer dengan minimal 1 izin).
+ */
+export async function requireInternalStaff(request) {
+  const session = await requireUser(request);
+
+  if (session.role === 'admin') {
+    return session;
+  }
+
+  if (session.role === 'customer') {
+    const err = new Error('Akses ditolak: Halaman khusus tim internal.');
+    err.status = 403;
+    throw err;
+  }
+
+  const perms = await getRolePermissions(session.role);
+  if (perms.length === 0) {
+    const err = new Error('Akses ditolak: Role belum memiliki hak akses modul.');
     err.status = 403;
     throw err;
   }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 const VALID_STATUSES = new Set([
   'PENDING',
@@ -119,6 +120,13 @@ export async function PUT(request) {
       } catch (err) {
         results.push({ orderId, ok: false, error: err.message || 'Update gagal' });
       }
+    }
+
+    if (results.some((r) => r.ok)) {
+      await syncOrderOperationalTasksSafe(prisma, {
+        trigger: 'status_override',
+        actorUserId: session?.id || null,
+      });
     }
 
     return NextResponse.json({ results });

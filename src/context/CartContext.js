@@ -19,33 +19,35 @@ const BUY_NOW_TTL_MS = 60 * 60 * 1000;
 
 /**
  * Rekalkulasi harga tiap item di keranjang dengan cross-variant pooling.
- * Jika ada beberapa varian dari produk yang sama (misal 5 Male + 5 Female = 10 ekor),
- * kuantitasnya diakumulasikan untuk memeriksa kelayakan tier partai (wholesale).
+ * Jika ada beberapa varian dari produk yang sama (misal 4 Male + 3 Pair (6 ekor) = 10 ekor),
+ * kuantitas ekor diakumulasikan untuk memeriksa kelayakan tier partai (wholesale).
  */
 export function recalculateCartItems(items) {
     if (!Array.isArray(items) || items.length === 0) return items;
 
-    // 1. Akumulasi total kuantitas per productId untuk item yang sedang aktif (checked !== false)
+    // 1. Akumulasi total kuantitas ekor per productId untuk item yang sedang aktif (checked !== false)
     const checkedPooledQtyById = {};
     for (const item of items) {
         if (!item?.id || item.checked === false) continue;
-        checkedPooledQtyById[item.id] = (checkedPooledQtyById[item.id] || 0) + (item.quantity || 1);
+        const unitCount = Math.max(1, parseInt(item.unitCount, 10) || 1);
+        checkedPooledQtyById[item.id] = (checkedPooledQtyById[item.id] || 0) + (item.quantity || 1) * unitCount;
     }
 
     return items.map((item) => {
         if (!item || !item.isWholesale) return item;
 
         const isChecked = item.checked !== false;
+        const unitCount = Math.max(1, parseInt(item.unitCount, 10) || 1);
         const pooledQty = isChecked
-            ? (checkedPooledQtyById[item.id] || item.quantity || 1)
-            : (item.quantity || 1);
+            ? (checkedPooledQtyById[item.id] || (item.quantity || 1) * unitCount)
+            : ((item.quantity || 1) * unitCount);
 
         const productBasePrice = item.productPrice ?? item.regularPrice ?? item.basePrice ?? item.price;
         const variantBasePrice = item.basePrice ?? productBasePrice;
 
         const effectivePrice = getEffectiveUnitPrice(
             { ...item, price: productBasePrice },
-            { price: variantBasePrice },
+            { size: item.selectedSize, price: variantBasePrice, unitCount },
             pooledQty
         );
 
@@ -172,15 +174,17 @@ export function CartProvider({ children }) {
 
     const buyNow = useCallback((product, qty = 1) => {
         const buyQty = typeof qty === 'number' && qty > 0 ? qty : (product?.quantity || 1);
+        const unitCount = Math.max(1, parseInt(product?.unitCount, 10) || 1);
         const basePrice = product.basePrice ?? product.regularPrice ?? product.price;
         const productPrice = product.productPrice ?? product.price ?? basePrice;
         const itemPrice = getEffectiveUnitPrice(
             { ...product, price: productPrice },
-            { price: basePrice },
-            buyQty
+            { size: product.selectedSize, price: basePrice, unitCount },
+            buyQty * unitCount
         );
         setDirectCheckoutItem({
             ...product,
+            unitCount,
             productPrice,
             basePrice,
             price: itemPrice,
@@ -224,12 +228,13 @@ export function CartProvider({ children }) {
         setDirectCheckoutItem((prev) => {
             if (prev && prev.id === id && prev.selectedSize === selectedSize) {
                 const newQty = Math.max(1, (prev.quantity || 1) + delta);
+                const unitCount = Math.max(1, parseInt(prev.unitCount, 10) || 1);
                 const productPrice = prev.productPrice ?? prev.price;
                 const basePrice = prev.basePrice ?? productPrice;
                 const newPrice = getEffectiveUnitPrice(
                     { ...prev, price: productPrice },
-                    { price: basePrice },
-                    newQty
+                    { size: prev.selectedSize, price: basePrice, unitCount },
+                    newQty * unitCount
                 );
                 return { ...prev, quantity: newQty, price: newPrice };
             }
@@ -251,12 +256,13 @@ export function CartProvider({ children }) {
         const targetQty = Math.max(1, parseInt(newQty, 10) || 1);
         setDirectCheckoutItem((prev) => {
             if (prev && prev.id === id && prev.selectedSize === selectedSize) {
+                const unitCount = Math.max(1, parseInt(prev.unitCount, 10) || 1);
                 const productPrice = prev.productPrice ?? prev.price;
                 const basePrice = prev.basePrice ?? productPrice;
                 const newPrice = getEffectiveUnitPrice(
                     { ...prev, price: productPrice },
-                    { price: basePrice },
-                    targetQty
+                    { size: prev.selectedSize, price: basePrice, unitCount },
+                    targetQty * unitCount
                 );
                 return { ...prev, quantity: targetQty, price: newPrice };
             }

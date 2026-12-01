@@ -73,11 +73,24 @@ export async function POST(request) {
         orderIndex: finalOrderIndex,
       },
       include: {
+        categories: {
+          orderBy: { orderIndex: 'asc' },
+          include: {
+            _count: {
+              select: {
+                products: {
+                  where: { isArchived: false },
+                },
+              },
+            },
+          },
+        },
         _count: {
           select: {
             products: {
               where: { isArchived: false },
             },
+            categories: true,
           },
         },
       },

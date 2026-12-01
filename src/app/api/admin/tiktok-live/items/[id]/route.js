@@ -4,7 +4,7 @@ import { requirePermission } from '@/lib/permissions';
 
 export async function PATCH(request, { params }) {
   try {
-    await requirePermission(request, ['events:manage', 'orders:update', 'products:manage']);
+    await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
 
     const { id } = await params;
     const body = await request.json();
@@ -69,7 +69,7 @@ export async function PATCH(request, { params }) {
 
 export async function DELETE(request, { params }) {
   try {
-    await requirePermission(request, ['events:manage', 'orders:update', 'products:manage']);
+    await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
 
     const { id } = await params;
     const item = await prisma.tikTokLiveItem.findUnique({

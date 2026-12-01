@@ -38,46 +38,95 @@ function broadcastAuthChange() {
 export function AuthProvider({ children }) {
     const [currentUser, setCurrentUser] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
-    const refreshInFlightRef = useRef(false);
+    const sessionMutationSeqRef = useRef(0);
+    const refreshControllerRef = useRef(null);
+    const refreshPromiseRef = useRef(null);
 
-    const refreshSession = useCallback(async () => {
-        if (refreshInFlightRef.current) return;
-        refreshInFlightRef.current = true;
-        try {
-            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
-            const res = await fetch('/api/auth/me', {
-                signal: controller?.signal
-            });
-            if (timeoutId) clearTimeout(timeoutId);
-            if (res.ok) {
-                const data = await res.json();
-                const nextUser = data.user || null;
-                // Cegah cascading re-render & re-fetch jika identitas & profil inti user tidak berubah
-                setCurrentUser((prev) => {
-                    if (!prev && !nextUser) return null;
-                    if (
-                        prev &&
-                        nextUser &&
-                        prev.id === nextUser.id &&
-                        prev.role === nextUser.role &&
-                        prev.name === nextUser.name &&
-                        prev.phone === nextUser.phone &&
-                        prev.avatarUrl === nextUser.avatarUrl &&
-                        prev.emailVerified === nextUser.emailVerified
-                    ) {
-                        return prev;
-                    }
-                    return nextUser;
-                });
-            } else {
-                setCurrentUser(null);
-            }
-        } catch {
-            // Network failure or abort — retain current state
-        } finally {
-            refreshInFlightRef.current = false;
+    const applyCurrentUser = useCallback((updater) => {
+        sessionMutationSeqRef.current += 1;
+        refreshControllerRef.current?.abort();
+        refreshControllerRef.current = null;
+        refreshPromiseRef.current = null;
+        setCurrentUser(updater);
+    }, []);
+
+    const refreshSession = useCallback(() => {
+        if (refreshPromiseRef.current) {
+            return refreshPromiseRef.current;
         }
+        const seqAtStart = sessionMutationSeqRef.current;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        refreshControllerRef.current = controller;
+
+        const promise = (async () => {
+            let timeoutId = null;
+            try {
+                timeoutId = controller ? setTimeout(() => controller.abort(), 4000) : null;
+                const res = await fetch('/api/auth/me', {
+                    cache: 'no-store',
+                    signal: controller?.signal,
+                });
+                if (timeoutId) clearTimeout(timeoutId);
+
+                // Jangan timpa state terbaru jika login/logout terjadi saat request masih berjalan
+                if (seqAtStart !== sessionMutationSeqRef.current) return null;
+
+                if (res.ok) {
+                    const data = await res.json();
+                    if (seqAtStart !== sessionMutationSeqRef.current) return null;
+                    const nextUser = data.user || null;
+                    if (!nextUser && typeof window !== 'undefined') {
+                        try {
+                            localStorage.removeItem(AUTH_CACHE_KEY);
+                        } catch {
+                            // ignore
+                        }
+                    }
+                    // Cegah cascading re-render & re-fetch jika identitas & profil inti user tidak berubah
+                    setCurrentUser((prev) => {
+                        if (!prev && !nextUser) return null;
+                        if (
+                            prev &&
+                            nextUser &&
+                            prev.id === nextUser.id &&
+                            prev.role === nextUser.role &&
+                            prev.name === nextUser.name &&
+                            prev.phone === nextUser.phone &&
+                            prev.avatarUrl === nextUser.avatarUrl &&
+                            prev.emailVerified === nextUser.emailVerified
+                        ) {
+                            return prev;
+                        }
+                        return nextUser;
+                    });
+                    return nextUser;
+                }
+
+                if (typeof window !== 'undefined') {
+                    try {
+                        localStorage.removeItem(AUTH_CACHE_KEY);
+                    } catch {
+                        // ignore
+                    }
+                }
+                setCurrentUser(null);
+                return null;
+            } catch {
+                // Network failure or abort — retain current state
+                return undefined;
+            } finally {
+                if (timeoutId) clearTimeout(timeoutId);
+                if (refreshControllerRef.current === controller) {
+                    refreshControllerRef.current = null;
+                }
+                if (refreshPromiseRef.current === promise) {
+                    refreshPromiseRef.current = null;
+                }
+            }
+        })();
+
+        refreshPromiseRef.current = promise;
+        return promise;
     }, []);
 
     useEffect(() => {
@@ -150,6 +199,21 @@ export function AuthProvider({ children }) {
         };
     }, [refreshSession]);
 
+    // Bersihkan state sesi lokal jika request terautentikasi menerima 401 (cookie habis)
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const handleSessionExpired = () => {
+            try {
+                localStorage.removeItem(AUTH_CACHE_KEY);
+            } catch {
+                // ignore
+            }
+            applyCurrentUser(null);
+        };
+        window.addEventListener('sumde:session-expired', handleSessionExpired);
+        return () => window.removeEventListener('sumde:session-expired', handleSessionExpired);
+    }, [applyCurrentUser]);
+
     const login = useCallback(async (email, password) => {
         const response = await fetch('/api/auth/login', {
             method: 'POST',
@@ -165,10 +229,10 @@ export function AuthProvider({ children }) {
             if (data.email) err.email = data.email;
             throw err;
         }
-        setCurrentUser(data);
+        applyCurrentUser(data);
         broadcastAuthChange();
         return data;
-    }, []);
+    }, [applyCurrentUser]);
 
     const register = useCallback(async (name, email, password) => {
         const response = await fetch('/api/auth/register', {
@@ -179,11 +243,11 @@ export function AuthProvider({ children }) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Registrasi gagal.');
         if (data.id) {
-            setCurrentUser(data);
+            applyCurrentUser(data);
         }
         broadcastAuthChange();
         return data;
-    }, []);
+    }, [applyCurrentUser]);
 
     const logout = useCallback(async () => {
         try {
@@ -194,9 +258,9 @@ export function AuthProvider({ children }) {
         } catch {
             // ignore network errors on logout
         }
-        setCurrentUser(null);
+        applyCurrentUser(null);
         broadcastAuthChange();
-    }, []);
+    }, [applyCurrentUser]);
 
     // Reads currentUser via functional-update-safe accessor. Since the caller
     // usually needs currentUser (e.g. to send id), we keep it as a dep.
@@ -281,16 +345,17 @@ export function AuthProvider({ children }) {
 
     const value = useMemo(() => ({
         currentUser, isLoading,
-        setCurrentUser, // Di-expose untuk verify-otp: setelah OTP valid, session
+        setCurrentUser: applyCurrentUser, // Di-expose untuk verify-otp: setelah OTP valid, session
                         // cookie sudah di-set server-side + endpoint balikin user data.
                         // Update state langsung supaya /customer/dashboard tidak
                         // race dengan /api/auth/me.
+        refreshSession,
         login, register, logout,
         updateUserProfile, uploadAvatar, removeAvatar,
         fetchMyOrders, fetchMyAddresses,
         createAddress, updateAddress, deleteAddress,
     }), [
-        currentUser, isLoading,
+        currentUser, isLoading, applyCurrentUser, refreshSession,
         login, register, logout,
         updateUserProfile, uploadAvatar, removeAvatar,
         fetchMyOrders, fetchMyAddresses,

@@ -6,6 +6,7 @@ import { findAndValidateRate } from '@/lib/shipping';
 import { calcPaymentFee, isValidPaymentMethod } from '@/lib/paymentFee';
 import { notifyAllAdmins, createNotification } from '@/lib/notification';
 import { isValidClaimToken, normalizeTikTokUsername } from '@/lib/tiktokLive';
+import { getVariantUnitCount, validatePooledStockDemand } from '@/lib/variants';
 
 export async function POST(request) {
   try {
@@ -101,30 +102,36 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Keranjang live kosong.' }, { status: 400 });
     }
 
-    // Validasi ketersediaan stok jika item terhubung ke katalog produk web
+    // Validasi ketersediaan stok gabungan jika item terhubung ke katalog produk web
+    const linkedProducts = new Map();
     for (const item of basket.items) {
-      if (!item.productId) continue;
-      const product = item.product;
-      if (!product || product.isArchived) {
+      if (item.productId && item.product) {
+        linkedProducts.set(item.productId, item.product);
+      } else if (item.productId && !item.product) {
         return NextResponse.json(
           { error: `Produk "${item.name}" sudah tidak tersedia di katalog.` },
           { status: 400 }
         );
       }
-      if (item.variantId) {
-        const variant = product.variants?.find((v) => v.id === item.variantId);
-        if (!variant || variant.stock < item.quantity) {
-          return NextResponse.json(
-            { error: `Stok varian "${item.selectedSize || ''}" untuk "${item.name}" tidak mencukupi.` },
-            { status: 400 }
-          );
-        }
-      } else if (product.quantity < item.quantity) {
-        return NextResponse.json(
-          { error: `Stok produk "${item.name}" tidak mencukupi.` },
-          { status: 400 }
-        );
+    }
+    const stockCheck = validatePooledStockDemand(
+      basket.items.filter((i) => i.productId),
+      linkedProducts
+    );
+    if (!stockCheck.ok) {
+      return NextResponse.json({ error: stockCheck.error }, { status: 400 });
+    }
+
+    const itemUnitCountById = new Map();
+    for (const item of basket.items) {
+      let unitCount = 1;
+      if (item.productId && item.product) {
+        const v = item.variantId
+          ? item.product.variants?.find((x) => x.id === item.variantId)
+          : (item.selectedSize ? item.product.variants?.find((x) => x.size === item.selectedSize) : null);
+        unitCount = getVariantUnitCount(v);
       }
+      itemUnitCountById.set(item.id, unitCount);
     }
 
     // Recompute subtotal strictly from DB TikTokLiveItem records
@@ -137,7 +144,13 @@ export async function POST(request) {
       destinationPostal: cleanedPostal,
       destinationCity: city,
       destinationProvince: province,
-      items: basket.items.map((i) => ({ productId: i.productId || i.id, quantity: i.quantity })),
+      items: basket.items.map((i) => ({
+        productId: i.productId || i.id,
+        variantId: i.variantId || null,
+        selectedSize: i.selectedSize || null,
+        quantity: i.quantity,
+        _resolvedUnitCount: itemUnitCountById.get(i.id) || 1,
+      })),
       courier: shipping.courier,
       service: shipping.service,
     });
@@ -210,6 +223,7 @@ export async function POST(request) {
             productId: item.productId || null,
             variantId: item.variantId || null,
             quantity: item.quantity,
+            unitCount: itemUnitCountById.get(item.id) || 1,
             price: Math.round(Number(item.price) || 0),
             selectedSize: item.selectedSize || null,
             customName: item.name,

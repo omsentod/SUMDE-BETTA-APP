@@ -3,13 +3,13 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useState, useRef, useEffect } from 'react';
 import { useCart } from '@/context/CartContext';
-// import { useTheme } from '@/context/ThemeContext'; // theme toggle dinonaktifkan sementara
+// import { useTheme } from '@/context/ThemeContext'; // theme toggle dinonaktifkan — dark mode khusus /tasks
 import NotificationBell from '@/components/NotificationBell';
 import UserAvatar from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useVip } from '@/context/VipContext';
 
-// ── ThemeIcon dinonaktifkan sementara bersama toggle theme (mode terang dikunci) ──
+// ── ThemeIcon dinonaktifkan — dark mode hanya aktif di halaman /tasks ──
 // function ThemeIcon({ theme }) {
 //     return theme === 'dark' ? (
 //         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -38,7 +38,7 @@ export default function Header({ isVip: isVipProp }) {
     const vipContext = useVip();
     const isVip = isVipProp ?? vipContext.isVip;
     const { itemCount, toggleCart } = useCart();
-    // const { theme, toggleTheme } = useTheme(); // theme toggle dinonaktifkan sementara
+    // const { theme, toggleTheme } = useTheme(); // theme toggle dinonaktifkan — dark mode khusus /tasks
     const { currentUser, logout, isLoading } = useAuth();
 
     const [menuOpen, setMenuOpen] = useState(false);
@@ -89,12 +89,12 @@ export default function Header({ isVip: isVipProp }) {
                             </div>
                         )}
 
-                        {/* Theme toggle (desktop) DINONAKTIFKAN SEMENTARA — app dikunci mode terang.
-                            Uncomment blok di bawah (+ import/binding di atas) untuk mengaktifkan lagi.
+                        {/* Theme toggle (desktop) dinonaktifkan — dark mode hanya di /tasks
                         <button
                             onClick={toggleTheme}
                             className="header-action-btn hide-on-mobile"
                             aria-label="Toggle Theme"
+                            title={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
                         >
                             <ThemeIcon theme={theme} />
                         </button>
@@ -199,8 +199,7 @@ export default function Header({ isVip: isVipProp }) {
                     <Link href="/lacak-pesanan" className="mobile-nav-link" onClick={closeMenu}>Lacak Pesanan</Link>
                     <Link href="/event" className="mobile-nav-link" onClick={closeMenu}>Event</Link>
                     <Link href="/tentang" className="mobile-nav-link" onClick={closeMenu}>Tentang Kami</Link>
-                    {/* Theme toggle (mobile) DINONAKTIFKAN SEMENTARA — app dikunci mode terang.
-                        Uncomment blok di bawah (+ import/binding di atas) untuk mengaktifkan lagi.
+                    {/* Theme toggle (mobile) dinonaktifkan — dark mode hanya di /tasks
                     <button
                         type="button"
                         onClick={() => { toggleTheme(); }}

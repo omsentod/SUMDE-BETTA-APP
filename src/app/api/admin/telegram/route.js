@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request) {
   try {
-    await requirePermission(request, ['products:view', 'products:manage', 'events:view', 'events:manage']);
+    await requirePermission(request, ['telegram:view', 'telegram:manage', 'events:telegram']);
 
     const { defaultChatId } = getTelegramConfig();
     const isConfigured = isTelegramConfigured();
@@ -164,7 +164,7 @@ export async function GET(request) {
  */
 export async function POST(request) {
   try {
-    await requirePermission(request, ['products:manage', 'events:manage']);
+    await requirePermission(request, ['telegram:manage', 'events:telegram']);
 
     const body = await request.json().catch(() => ({}));
     const { action } = body;
@@ -634,7 +634,7 @@ export async function POST(request) {
  */
 export async function DELETE(request) {
   try {
-    const session = await requirePermission(request, ['products:manage', 'events:manage']);
+    const session = await requirePermission(request, ['telegram:manage', 'events:telegram']);
 
     const { searchParams } = new URL(request.url);
     const eventId = searchParams.get('eventId');
@@ -728,7 +728,7 @@ export async function DELETE(request) {
  */
 export async function PUT(request) {
   try {
-    await requirePermission(request, ['products:manage', 'events:manage']);
+    await requirePermission(request, ['telegram:manage', 'events:telegram']);
 
     const body = await request.json();
     const { productId, action } = body;

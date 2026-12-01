@@ -367,7 +367,7 @@ function CheckoutContent() {
     // effect deps below, the effect fires every render, launches infinite
     // fetches, and eventually OOMs the Node process.
     const cartFingerprint = useMemo(
-        () => cart.map((i) => `${i.id}:${i.quantity}`).join('|'),
+        () => cart.map((i) => `${i.id}:${i.variantId || i.selectedSize || ''}:${i.quantity}`).join('|'),
         [cart]
     );
 
@@ -390,7 +390,12 @@ function CheckoutContent() {
                     destinationPostal: postal,
                     destinationCity: formData.city,
                     destinationProvince: formData.province,
-                    items: cart.map((i) => ({ productId: i.id, quantity: i.quantity })),
+                    items: cart.map((i) => ({
+                        productId: i.id,
+                        variantId: i.variantId || null,
+                        selectedSize: i.selectedSize || null,
+                        quantity: i.quantity,
+                    })),
                 }),
             });
             const data = await res.json();

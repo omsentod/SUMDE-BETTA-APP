@@ -7,6 +7,7 @@ import { calcPaymentFee, isValidPaymentMethod } from '@/lib/paymentFee';
 import { hasPermission } from '@/lib/permissions';
 import { getEffectiveUnitPrice } from '@/lib/wholesale';
 import { sweepExpiredPendingOrders } from '@/lib/orderExpiry';
+import { getVariantUnitCount, validatePooledStockDemand } from '@/lib/variants';
 
 export async function GET(request) {
   try {
@@ -95,47 +96,39 @@ export async function POST(request) {
     });
     const productById = new Map(products.map(p => [p.id, p]));
 
-    // Hitung akumulasi kuantitas per produk (Cross-Variant Pooled Quantity)
-    // Memungkinkan pembeli mencampur varian (misal 5 Male + 5 Female = 10 ekor)
+    // Validasi gabungan ketersediaan stok lintas item (menangani varian paket/bundle
+    // yang mengambil stok dari komponen seperti Male + Female agar tidak bentrok)
+    const stockCheck = validatePooledStockDemand(normalized, productById);
+    if (!stockCheck.ok) {
+      return NextResponse.json({ error: stockCheck.error }, { status: 400 });
+    }
+
+    // Hitung akumulasi kuantitas ekor per produk (Cross-Variant Pooled Fish Quantity)
+    // Memungkinkan pembeli mencampur varian (misal 4 Male + 3 Pair (6 ekor) = 10 ekor)
     // untuk tetap berhak mendapatkan harga partai tier 10 pada produk yang sama.
-    const totalQtyByProductId = new Map();
-    for (const i of normalized) {
-      totalQtyByProductId.set(i.productId, (totalQtyByProductId.get(i.productId) || 0) + i.quantity);
+    const totalFishQtyByProductId = new Map();
+    for (const item of normalized) {
+      const product = productById.get(item.productId);
+      const variant = (product?.variants && product.variants.length > 0 && item.selectedSize)
+        ? product.variants.find((v) => v.size === item.selectedSize) || null
+        : null;
+      const unitCount = getVariantUnitCount(variant);
+      item.variantId = variant ? variant.id : null;
+      item.unitCount = unitCount;
+      item._resolvedUnitCount = unitCount;
+      totalFishQtyByProductId.set(
+        item.productId,
+        (totalFishQtyByProductId.get(item.productId) || 0) + item.quantity * unitCount
+      );
     }
 
     for (const item of normalized) {
       const product = productById.get(item.productId);
-      if (!product) {
-        return NextResponse.json({ error: `Produk ${item.productId} tidak ditemukan.` }, { status: 400 });
-      }
-      if (product.isArchived) {
-        return NextResponse.json({ error: `Produk "${product.name}" sudah tidak tersedia.` }, { status: 400 });
-      }
-
-      const pooledQty = totalQtyByProductId.get(item.productId) || item.quantity;
-
-      if (product.variants && product.variants.length > 0) {
-        if (!item.selectedSize) {
-          return NextResponse.json({ error: `Silakan pilih varian untuk "${product.name}".` }, { status: 400 });
-        }
-        const variant = product.variants.find(v => v.size === item.selectedSize);
-        if (!variant) {
-          return NextResponse.json({ error: `Varian "${item.selectedSize}" tidak ditemukan untuk "${product.name}".` }, { status: 400 });
-        }
-        if (variant.stock < item.quantity) {
-          return NextResponse.json({ error: `Stok varian "${variant.size}" tidak mencukupi (tersedia: ${variant.stock}).` }, { status: 400 });
-        }
-        item.variantId = variant.id;
-        // Hitung harga satuan aman dari DB + diskon proporsional jika kuantitas memenuhi tier
-        item.resolvedPrice = getEffectiveUnitPrice(product, variant, pooledQty);
-      } else {
-        if (product.quantity < item.quantity) {
-          return NextResponse.json({ error: `Stok produk "${product.name}" tidak mencukupi.` }, { status: 400 });
-        }
-        item.variantId = null;
-        // Hitung harga satuan aman dari DB + diskon proporsional jika kuantitas memenuhi tier
-        item.resolvedPrice = getEffectiveUnitPrice(product, null, pooledQty);
-      }
+      const pooledFishQty = totalFishQtyByProductId.get(item.productId) || item.quantity * item.unitCount;
+      const variant = item.variantId
+        ? product.variants.find((v) => v.id === item.variantId) || null
+        : null;
+      item.resolvedPrice = getEffectiveUnitPrice(product, variant, pooledFishQty);
     }
 
     // Compute the authoritative subtotal server-side. The client's total is
@@ -197,6 +190,7 @@ export async function POST(request) {
             productId: item.productId,
             variantId: item.variantId ?? null,
             quantity: item.quantity,
+            unitCount: item.unitCount ?? 1,
             price: item.resolvedPrice,
             selectedSize: item.selectedSize,
           }

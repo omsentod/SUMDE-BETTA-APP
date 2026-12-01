@@ -4,6 +4,7 @@ import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useToast } from '@/context/ToastContext';
+import { getLiveItemImage, LIVE_ITEM_PLACEHOLDER_IMAGE } from '@/lib/tiktokLive';
 import LiveCheckoutForm from './LiveCheckoutForm';
 import styles from './live.module.css';
 
@@ -493,7 +494,14 @@ function LiveClaimContent({ initialToken = '' }) {
                 <div className={styles.itemList}>
                   {pending.items.map((it) => (
                     <div key={it.id} className={styles.itemRow}>
-                      <img src={it.image || '/img/betta-1.png'} alt={it.name} className={styles.itemImg} />
+                      <img
+                        src={getLiveItemImage(it.image)}
+                        alt={it.name}
+                        className={styles.itemImg}
+                        onError={(e) => {
+                          e.currentTarget.src = LIVE_ITEM_PLACEHOLDER_IMAGE;
+                        }}
+                      />
                       <div className={styles.itemInfo}>
                         <div className={styles.itemName}>
                           {it.name} {it.selectedSize ? `(${it.selectedSize})` : ''}
@@ -567,9 +575,12 @@ function LiveClaimContent({ initialToken = '' }) {
                     {lookupResult.openBasket.items.map((item) => (
                       <div key={item.id} className={styles.itemRow}>
                         <img
-                          src={item.image || '/img/betta-1.png'}
+                          src={getLiveItemImage(item.image)}
                           alt={item.name}
                           className={styles.itemImg}
+                          onError={(e) => {
+                            e.currentTarget.src = LIVE_ITEM_PLACEHOLDER_IMAGE;
+                          }}
                         />
                         <div className={styles.itemInfo}>
                           <div className={styles.itemName}>

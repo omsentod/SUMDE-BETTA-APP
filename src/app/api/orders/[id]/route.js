@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { requirePermission, hasPermission } from '@/lib/permissions';
 import { isOrderExpired } from '@/lib/orderExpiry';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 const VALID_STATUSES = ['PENDING', 'PAID', 'PROCESSING', 'SHIPPED', 'COMPLETED', 'CANCELLED', 'RETURNED'];
 
@@ -68,6 +69,7 @@ export async function PUT(request, { params }) {
       data: { status },
       include: { items: { include: { product: true } } }
     });
+    await syncOrderOperationalTasksSafe(prisma, { trigger: 'status_override' });
     return NextResponse.json(updated);
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: error.status || 500 });

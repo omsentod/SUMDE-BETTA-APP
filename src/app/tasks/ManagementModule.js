@@ -1,0 +1,961 @@
+'use client';
+
+import { useState, useMemo } from 'react';
+import Link from 'next/link';
+import UserAvatar from '@/components/UserAvatar';
+import ConfirmDialog from './ConfirmDialog';
+import styles from './tasks.module.css';
+
+const SHIFT_COLOR_SWATCHES = {
+  '#EA580C': 'swatchOrange',
+  '#2563EB': 'swatchBlue',
+  '#059669': 'swatchEmerald',
+  '#D97706': 'swatchAmber',
+  '#7C3AED': 'swatchViolet',
+  '#475569': 'swatchSlate',
+  '#E11D48': 'swatchRose',
+};
+
+function getShiftSwatchClass(colorHex) {
+  const key = SHIFT_COLOR_SWATCHES[colorHex] || 'swatchOrange';
+  return styles[key] || '';
+}
+
+export default function ManagementModule({
+  activeSubTab = 'tasks', // 'tasks' | 'shifts' | 'schedules'
+  onChangeSubTab,
+  tasks,
+  shifts,
+  schedules,
+  divisions,
+  resolveDivisionLabel,
+  canCreateTask,
+  canUpdateTask,
+  canDeleteTask,
+  canCreateSchedule,
+  canUpdateSchedule,
+  canDeleteSchedule,
+  onOpenCreateTask,
+  onOpenEditTask,
+  onOpenDetailTask,
+  onUpdateTaskStatus,
+  onDeleteTaskDirect,
+  onBulkUpdateTasks,
+  onBulkDeleteTasks,
+  onDeleteShift,
+  onDeleteSchedule,
+  onConvertScheduleToTask,
+}) {
+  // Task Table Filters & Selection
+  const [taskSearch, setTaskSearch] = useState('');
+  const [taskStatusFilter, setTaskStatusFilter] = useState('ALL');
+  const [taskDivisionFilter, setTaskDivisionFilter] = useState('ALL');
+  const [taskShiftFilter, setTaskShiftFilter] = useState('ALL');
+  const [taskTypeFilter, setTaskTypeFilter] = useState('ALL');
+  const [selectedTaskIds, setSelectedTaskIds] = useState(() => new Set());
+  const [bulkShiftTarget, setBulkShiftTarget] = useState('');
+
+  // Schedule Table Filters
+  const [schedShiftFilter, setSchedShiftFilter] = useState('ALL');
+  const [schedDivisionFilter, setSchedDivisionFilter] = useState('ALL');
+
+  const [confirmState, setConfirmState] = useState(null);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const sortedShifts = useMemo(() => {
+    return [...shifts].sort((a, b) => {
+      if ((a.orderIndex ?? 0) !== (b.orderIndex ?? 0)) {
+        return (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
+      }
+      return (a.startTime || '').localeCompare(b.startTime || '');
+    });
+  }, [shifts]);
+
+  const shiftMap = useMemo(() => {
+    const map = new Map();
+    for (const s of sortedShifts) map.set(s.id, s);
+    return map;
+  }, [sortedShifts]);
+
+  const filteredTasks = useMemo(() => {
+    const q = taskSearch.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (q) {
+        const matchTitle = t.title?.toLowerCase().includes(q);
+        const matchDesc = t.description?.toLowerCase().includes(q);
+        const matchPic = t.assignedTo?.name?.toLowerCase().includes(q);
+        const matchLoc = t.location?.toLowerCase().includes(q);
+        if (!matchTitle && !matchDesc && !matchPic && !matchLoc) return false;
+      }
+      if (taskStatusFilter !== 'ALL') {
+        const isUrgent = t.priority === 'URGENT' || t.taskType === 'ADHOC';
+        if (taskStatusFilter === 'URGENT') {
+          if (!isUrgent || t.status === 'COMPLETED') return false;
+        } else if (taskStatusFilter === 'TODO') {
+          if (t.status !== 'TODO' || isUrgent) return false;
+        } else if (t.status !== taskStatusFilter) {
+          return false;
+        }
+      }
+      if (taskDivisionFilter !== 'ALL' && t.division !== taskDivisionFilter) return false;
+      if (taskShiftFilter !== 'ALL') {
+        if (taskShiftFilter === 'NONE' && t.shiftId) return false;
+        if (taskShiftFilter !== 'NONE' && t.shiftId !== taskShiftFilter) return false;
+      }
+      if (taskTypeFilter !== 'ALL' && t.taskType !== taskTypeFilter) return false;
+      return true;
+    });
+  }, [tasks, taskSearch, taskStatusFilter, taskDivisionFilter, taskShiftFilter, taskTypeFilter]);
+
+  const filteredSchedules = useMemo(() => {
+    return schedules
+      .filter((item) => {
+        if (schedShiftFilter !== 'ALL' && item.shiftId !== schedShiftFilter) return false;
+        if (schedDivisionFilter !== 'ALL' && item.division !== schedDivisionFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  }, [schedules, schedShiftFilter, schedDivisionFilter]);
+
+  const showSelectionColumn = canUpdateTask || canDeleteTask;
+  const visibleTaskIds = useMemo(() => filteredTasks.map((t) => t.id), [filteredTasks]);
+  const allVisibleSelected =
+    visibleTaskIds.length > 0 && visibleTaskIds.every((id) => selectedTaskIds.has(id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedTaskIds(new Set());
+    } else {
+      setSelectedTaskIds(new Set(visibleTaskIds));
+    }
+  };
+
+  const toggleSelectOne = (id) => {
+    setSelectedTaskIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkStatus = async (status) => {
+    const ids = Array.from(selectedTaskIds);
+    if (ids.length === 0) return;
+    setIsBusy(true);
+    try {
+      const ok = await onBulkUpdateTasks(ids, { status });
+      if (ok) setSelectedTaskIds(new Set());
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleBulkAssignShift = async (targetShiftId) => {
+    const ids = Array.from(selectedTaskIds);
+    if (ids.length === 0 || !targetShiftId) return;
+    setIsBusy(true);
+    try {
+      const ok = await onBulkUpdateTasks(ids, {
+        shiftId: targetShiftId === 'CLEAR' ? null : targetShiftId,
+      });
+      if (ok) {
+        setSelectedTaskIds(new Set());
+        setBulkShiftTarget('');
+      }
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmState) return;
+    setIsBusy(true);
+    try {
+      if (confirmState.type === 'task') {
+        await onDeleteTaskDirect(confirmState.id);
+      } else if (confirmState.type === 'bulk_tasks') {
+        const ok = await onBulkDeleteTasks(confirmState.ids);
+        if (ok) setSelectedTaskIds(new Set());
+      } else if (confirmState.type === 'shift') {
+        await onDeleteShift(confirmState.id);
+      } else if (confirmState.type === 'schedule') {
+        await onDeleteSchedule(confirmState.id);
+      }
+      setConfirmState(null);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleDuplicateTask = (task) => {
+    onOpenCreateTask({
+      title: `${task.title} (Salinan)`,
+      description: task.description,
+      division: task.division,
+      taskType: task.taskType,
+      priority: task.priority,
+      routineTime: task.dueDate ? task.dueDate.replace('Hari Ini, ', '') : '08:00 WIB',
+      location: task.location,
+      shiftId: task.shiftId || '',
+    });
+  };
+
+  return (
+    <div className={styles.viewContainer}>
+      {/* Header Administrator */}
+      <div className={styles.viewHeader}>
+        <div className={styles.viewTitleGroup}>
+          <h2 className={styles.viewTitle}>Manajemen Task, Shift & Jadwal</h2>
+          <p className={styles.viewSubtitle}>
+            Kelola daftar tugas, shift kerja, dan jadwal operasional harian. Perubahan langsung tersinkron ke Board dan Shift Timeline.
+          </p>
+        </div>
+
+        <div className={styles.viewActions}>
+          {activeSubTab === 'tasks' && canCreateTask && (
+            <button type="button" className={styles.btnPrimary} onClick={() => onOpenCreateTask()}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>Buat Task Baru</span>
+            </button>
+          )}
+          {activeSubTab === 'shifts' && canCreateSchedule && (
+            <Link href="/tasks/shifts/new" className={styles.btnPrimary}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>Tambah Variabel Shift</span>
+            </Link>
+          )}
+          {activeSubTab === 'schedules' && canCreateSchedule && sortedShifts.length > 0 && (
+            <Link
+              href={`/tasks/schedules/new?shiftId=${sortedShifts[0].id}`}
+              className={styles.btnPrimary}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>Set Jadwal Baru</span>
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* 3 Sub-Tabs Model Administrator */}
+      <div className={styles.adminSubTabBar}>
+        <button
+          type="button"
+          className={`${styles.adminSubTabBtn} ${
+            activeSubTab === 'tasks' ? styles.adminSubTabBtnActive : ''
+          }`}
+          onClick={() => onChangeSubTab('tasks')}
+        >
+          <span>Manajemen Task</span>
+          <span className={styles.adminSubTabCount}>{tasks.length}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`${styles.adminSubTabBtn} ${
+            activeSubTab === 'shifts' ? styles.adminSubTabBtnActive : ''
+          }`}
+          onClick={() => onChangeSubTab('shifts')}
+        >
+          <span>Variabel Shift (Induk)</span>
+          <span className={styles.adminSubTabCount}>{sortedShifts.length}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`${styles.adminSubTabBtn} ${
+            activeSubTab === 'schedules' ? styles.adminSubTabBtnActive : ''
+          }`}
+          onClick={() => onChangeSubTab('schedules')}
+        >
+          <span>Master Schedule (Per Jam)</span>
+          <span className={styles.adminSubTabCount}>{schedules.length}</span>
+        </button>
+      </div>
+
+      {/* =====================================================================
+          SUB-TAB 1: TABEL CRUD MANAJEMEN TASK
+          ===================================================================== */}
+      {activeSubTab === 'tasks' && (
+        <div className={styles.tableContainer}>
+          <div className={styles.adminTableToolbar}>
+            <div className={styles.searchBox}>
+              <svg className={styles.searchIcon} width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="text"
+                className={styles.searchInput}
+                placeholder="Cari judul task, SOP, PIC, lokasi..."
+                value={taskSearch}
+                onChange={(e) => setTaskSearch(e.target.value)}
+              />
+            </div>
+
+            <div className={styles.scheduleTableFilters}>
+              <select
+                className={styles.filterPillSelectCompact}
+                value={taskStatusFilter}
+                onChange={(e) => setTaskStatusFilter(e.target.value)}
+                aria-label="Filter Status Task"
+              >
+                <option value="ALL">Semua Status</option>
+                <option value="TODO">To Do</option>
+                <option value="URGENT">Urgent</option>
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="COMPLETED">Complete</option>
+              </select>
+
+              <select
+                className={styles.filterPillSelectCompact}
+                value={taskDivisionFilter}
+                onChange={(e) => setTaskDivisionFilter(e.target.value)}
+                aria-label="Filter Divisi Task"
+              >
+                <option value="ALL">Semua Divisi</option>
+                {divisions.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className={styles.filterPillSelectCompact}
+                value={taskShiftFilter}
+                onChange={(e) => setTaskShiftFilter(e.target.value)}
+                aria-label="Filter Shift Task"
+              >
+                <option value="ALL">Semua Shift</option>
+                <option value="NONE">Tanpa Shift</option>
+                {sortedShifts.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className={styles.filterPillSelectCompact}
+                value={taskTypeFilter}
+                onChange={(e) => setTaskTypeFilter(e.target.value)}
+                aria-label="Filter Jenis Task"
+              >
+                <option value="ALL">Semua Jenis</option>
+                <option value="ROUTINE">Rutin Harian</option>
+                <option value="ADHOC">Dadakan</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Sticky Bulk Action Bar (Admin Table Pattern) */}
+          {selectedTaskIds.size > 0 && showSelectionColumn && (
+            <div className={styles.bulkActionBar}>
+              <span className={styles.bulkSelectedCount}>
+                {selectedTaskIds.size} dipilih
+              </span>
+
+              <div className={styles.bulkActionButtons}>
+                {canUpdateTask && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.btnTableMini}
+                      onClick={() => handleBulkStatus('TODO')}
+                      disabled={isBusy}
+                    >
+                      Set To Do
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnTableMini}
+                      onClick={() => handleBulkStatus('IN_PROGRESS')}
+                      disabled={isBusy}
+                    >
+                      Set In Progress
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnTableMini}
+                      onClick={() => handleBulkStatus('COMPLETED')}
+                      disabled={isBusy}
+                    >
+                      Set Complete
+                    </button>
+
+                    <select
+                      className={styles.filterPillSelectCompact}
+                      value={bulkShiftTarget}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setBulkShiftTarget(val);
+                        if (val) handleBulkAssignShift(val);
+                      }}
+                      disabled={isBusy}
+                      aria-label="Pindah Shift Massal"
+                    >
+                      <option value="">Pindah ke Shift...</option>
+                      {sortedShifts.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                      <option value="CLEAR">Lepas dari Shift</option>
+                    </select>
+                  </>
+                )}
+
+                {canDeleteTask && (
+                  <button
+                    type="button"
+                    className={styles.btnBulkDanger}
+                    disabled={isBusy}
+                    onClick={() =>
+                      setConfirmState({
+                        type: 'bulk_tasks',
+                        ids: Array.from(selectedTaskIds),
+                        title: 'Hapus Tugas Terpilih',
+                        message: `Hapus permanen ${selectedTaskIds.size} tugas terpilih dari database?`,
+                      })
+                    }
+                  >
+                    Hapus ({selectedTaskIds.size})
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  onClick={() => setSelectedTaskIds(new Set())}
+                  disabled={isBusy}
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className={styles.tableResponsive}>
+            <table className={styles.solidTable}>
+              <thead>
+                <tr>
+                  {showSelectionColumn && (
+                    <th className={styles.thCheck}>
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleSelectAll}
+                        aria-label="Pilih semua tugas yang tampil"
+                      />
+                    </th>
+                  )}
+                  <th>Judul & SOP</th>
+                  <th>Jenis</th>
+                  <th>Prioritas</th>
+                  <th>Shift & Jam</th>
+                  <th>Divisi & Lokasi</th>
+                  <th>PIC Staf</th>
+                  <th>Status</th>
+                  <th className={styles.thActions}>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredTasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={showSelectionColumn ? 9 : 8} className={styles.emptyTableState}>
+                      {tasks.length === 0
+                        ? 'Belum ada data tugas. Klik "Buat Task Baru" untuk mulai menambahkan.'
+                        : 'Tidak ada tugas yang cocok dengan filter atau pencarian saat ini.'}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredTasks.map((task) => {
+                    const parentShift = task.shift || (task.shiftId ? shiftMap.get(task.shiftId) : null);
+                    const isChecked = selectedTaskIds.has(task.id);
+
+                    return (
+                      <tr key={task.id} className={styles.tableRow}>
+                        {showSelectionColumn && (
+                          <td className={styles.tdCheck} onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleSelectOne(task.id)}
+                              aria-label={`Pilih ${task.title}`}
+                            />
+                          </td>
+                        )}
+
+                        <td>
+                          <div className={styles.detailBold}>{task.title}</div>
+                          <div className={styles.tableTaskDesc}>{task.description}</div>
+                        </td>
+
+                        <td>
+                          {task.taskType === 'ROUTINE' ? (
+                            <span className={styles.badgeRoutine}>Rutin</span>
+                          ) : (
+                            <span className={styles.badgeAdhoc}>Dadakan</span>
+                          )}
+                        </td>
+
+                        <td>
+                          <div className={styles.priorityDotGroup}>
+                            <span
+                              className={
+                                task.priority === 'URGENT'
+                                  ? styles.dotUrgent
+                                  : task.priority === 'HIGH'
+                                  ? styles.dotHigh
+                                  : styles.dotNormal
+                              }
+                            />
+                            <span
+                              className={
+                                task.priority === 'URGENT'
+                                  ? styles.priorityTextUrgent
+                                  : task.priority === 'HIGH'
+                                  ? styles.priorityTextHigh
+                                  : styles.priorityTextNormal
+                              }
+                            >
+                              {task.priority === 'URGENT'
+                                ? 'Urgent'
+                                : task.priority === 'HIGH'
+                                ? 'Tinggi'
+                                : 'Normal'}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td>
+                          {parentShift ? (
+                            <span className={styles.shiftTagPill}>{parentShift.name}</span>
+                          ) : (
+                            <span className={styles.tableTypeMuted}>Tanpa Shift</span>
+                          )}
+                          <div className={styles.tableSubDesc}>
+                            {task.dueDate || 'Fleksibel'}
+                          </div>
+                        </td>
+
+                        <td>
+                          <div className={styles.tableDivisionName}>
+                            {resolveDivisionLabel(task.division)}
+                          </div>
+                          <div className={styles.tableLocationMuted}>{task.location}</div>
+                        </td>
+
+                        <td>
+                          <div className={styles.tablePicWrapper}>
+                            <UserAvatar
+                              user={task.assignedTo}
+                              size="xs"
+                              fallback={task.assignedTo?.initial || 'TF'}
+                            />
+                            <span className={styles.tablePicName}>{task.assignedTo?.name}</span>
+                          </div>
+                        </td>
+
+                        <td onClick={(e) => e.stopPropagation()}>
+                          {canUpdateTask ? (
+                            <select
+                              className={styles.filterPillSelectCompact}
+                              value={task.status}
+                              onChange={(e) => onUpdateTaskStatus(task.id, e.target.value)}
+                              aria-label={`Status ${task.title}`}
+                            >
+                              <option value="TODO">To Do</option>
+                              <option value="IN_PROGRESS">In Progress</option>
+                              <option value="COMPLETED">Complete</option>
+                            </select>
+                          ) : (
+                            <span
+                              className={`${styles.statusPill} ${
+                                task.status === 'COMPLETED'
+                                  ? styles.statusPillDone
+                                  : task.status === 'IN_PROGRESS'
+                                  ? styles.statusPillProgress
+                                  : task.priority === 'URGENT' || task.taskType === 'ADHOC'
+                                  ? styles.statusPillUrgent
+                                  : styles.statusPillTodo
+                              }`}
+                            >
+                              {task.status === 'COMPLETED'
+                                ? 'Complete'
+                                : task.status === 'IN_PROGRESS'
+                                ? 'In Progress'
+                                : task.priority === 'URGENT' || task.taskType === 'ADHOC'
+                                ? 'Urgent'
+                                : 'To Do'}
+                            </span>
+                          )}
+                        </td>
+
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <div className={styles.tableRowActionGroup}>
+                            <button
+                              type="button"
+                              className={styles.iconActionBtn}
+                              onClick={() => onOpenDetailTask(task)}
+                              title="Lihat Detail SOP"
+                              aria-label={`Detail ${task.title}`}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            </button>
+
+                            {canUpdateTask && (
+                              <button
+                                type="button"
+                                className={styles.iconActionBtn}
+                                onClick={() => onOpenEditTask(task)}
+                                title="Edit Tugas"
+                                aria-label={`Edit ${task.title}`}
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                </svg>
+                              </button>
+                            )}
+
+                            {canCreateTask && (
+                              <button
+                                type="button"
+                                className={styles.iconActionBtn}
+                                onClick={() => handleDuplicateTask(task)}
+                                title="Duplikat Tugas"
+                                aria-label={`Duplikat ${task.title}`}
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                </svg>
+                              </button>
+                            )}
+
+                            {canDeleteTask && (
+                              <button
+                                type="button"
+                                className={`${styles.iconActionBtn} ${styles.iconActionBtnDanger}`}
+                                onClick={() =>
+                                  setConfirmState({
+                                    type: 'task',
+                                    id: task.id,
+                                    title: 'Hapus Tugas',
+                                    message: `Hapus tugas "${task.title}" dari database?`,
+                                  })
+                                }
+                                title="Hapus Tugas"
+                                aria-label={`Hapus ${task.title}`}
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          SUB-TAB 2: TABEL CRUD VARIABEL SHIFT (INDUK SCHEDULE)
+          ===================================================================== */}
+      {activeSubTab === 'shifts' && (
+        <div className={styles.tableContainer}>
+          <div className={styles.tableHeaderBar}>
+            <h3 className={styles.tableHeaderTitle}>Daftar Variabel Shift Induk</h3>
+            <span className={styles.badgeCategory}>{sortedShifts.length} Variabel Shift</span>
+          </div>
+
+          <div className={styles.tableResponsive}>
+            <table className={styles.solidTable}>
+              <thead>
+                <tr>
+                  <th>Urutan</th>
+                  <th>Nama Variabel Shift</th>
+                  <th>Rentang Jam</th>
+                  <th>Jadwal Terhubung</th>
+                  <th>Task Terhubung</th>
+                  {(canUpdateSchedule || canDeleteSchedule) && <th className={styles.thActions}>Aksi</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {sortedShifts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className={styles.emptyTableState}>
+                      Belum ada variabel shift. Tambahkan shift pertama untuk mengelompokkan jadwal per jam.
+                    </td>
+                  </tr>
+                ) : (
+                  sortedShifts.map((shift) => {
+                    const schCount = schedules.filter((item) => item.shiftId === shift.id).length;
+                    const tskCount = tasks.filter((t) => t.shiftId === shift.id).length;
+                    return (
+                      <tr key={shift.id} className={styles.tableRow}>
+                        <td className={styles.detailBold}>#{shift.orderIndex ?? 0}</td>
+                        <td>
+                          <div className={styles.shiftNameCell}>
+                            <span className={`${styles.shiftColorDot} ${getShiftSwatchClass(shift.color)}`} />
+                            <div>
+                              <div className={styles.detailBold}>{shift.name}</div>
+                              {shift.subtitle && (
+                                <div className={styles.tableSubDesc}>{shift.subtitle}</div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={styles.shiftHours}>
+                            {shift.startTime} - {shift.endTime} WIB
+                          </span>
+                        </td>
+                        <td>{schCount} jadwal rutin</td>
+                        <td>{tskCount} tugas aktif</td>
+                        {(canUpdateSchedule || canDeleteSchedule) && (
+                          <td>
+                            <div className={styles.tableRowActionGroup}>
+                              {canCreateSchedule && (
+                                <Link
+                                  href={`/tasks/schedules/new?shiftId=${shift.id}`}
+                                  className={styles.btnTableMini}
+                                >
+                                  + Set Jadwal
+                                </Link>
+                              )}
+                              {canUpdateSchedule && (
+                                <Link
+                                  href={`/tasks/shifts/${shift.id}`}
+                                  className={styles.iconActionBtn}
+                                  title="Edit Shift"
+                                >
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                  </svg>
+                                </Link>
+                              )}
+                              {canDeleteSchedule && (
+                                <button
+                                  type="button"
+                                  className={`${styles.iconActionBtn} ${styles.iconActionBtnDanger}`}
+                                  onClick={() =>
+                                    setConfirmState({
+                                      type: 'shift',
+                                      id: shift.id,
+                                      title: 'Hapus Variabel Shift',
+                                      message: `Hapus "${shift.name}" beserta ${schCount} jadwal per jam di dalamnya?`,
+                                    })
+                                  }
+                                  title="Hapus Shift"
+                                >
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <polyline points="3 6 5 6 21 6" />
+                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          SUB-TAB 3: TABEL CRUD MASTER SCHEDULE (JADWAL PER JAM)
+          ===================================================================== */}
+      {activeSubTab === 'schedules' && (
+        <div className={styles.tableContainer}>
+          <div className={styles.tableHeaderBar}>
+            <h3 className={styles.tableHeaderTitle}>Master Jadwal Operasional Per Jam</h3>
+            <div className={styles.scheduleTableFilters}>
+              <select
+                className={styles.filterPillSelectCompact}
+                value={schedShiftFilter}
+                onChange={(e) => setSchedShiftFilter(e.target.value)}
+                aria-label="Filter Shift Jadwal"
+              >
+                <option value="ALL">Semua Shift</option>
+                {sortedShifts.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className={styles.filterPillSelectCompact}
+                value={schedDivisionFilter}
+                onChange={(e) => setSchedDivisionFilter(e.target.value)}
+                aria-label="Filter Divisi Jadwal"
+              >
+                <option value="ALL">Semua Divisi</option>
+                {divisions.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className={styles.tableResponsive}>
+            <table className={styles.solidTable}>
+              <thead>
+                <tr>
+                  <th>Jam</th>
+                  <th>Induk Shift</th>
+                  <th>Aktivitas Jadwal</th>
+                  <th>Divisi</th>
+                  <th>PIC & Lokasi</th>
+                  <th>Status</th>
+                  {(canCreateTask || canUpdateSchedule || canDeleteSchedule) && (
+                    <th className={styles.thActions}>Aksi</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSchedules.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className={styles.emptyTableState}>
+                      {schedules.length === 0
+                        ? 'Belum ada jadwal rutin. Klik "Set Jadwal Baru" untuk menambahkan.'
+                        : 'Tidak ada jadwal yang sesuai dengan filter shift atau divisi.'}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredSchedules.map((item) => {
+                    const parentShift = item.shift || shiftMap.get(item.shiftId);
+                    return (
+                      <tr key={item.id} className={styles.tableRow}>
+                        <td className={styles.detailBold}>{item.time} WIB</td>
+                        <td>
+                          {parentShift ? (
+                            <span className={styles.shiftTagPill}>{parentShift.name}</span>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                        <td>
+                          <div className={styles.detailBold}>{item.title}</div>
+                          {item.description && (
+                            <div className={styles.tableSubDesc}>{item.description}</div>
+                          )}
+                        </td>
+                        <td>
+                          <span className={styles.badgeCategory}>
+                            {resolveDivisionLabel(item.division)}
+                          </span>
+                        </td>
+                        <td>
+                          <div>{item.picName || '-'}</div>
+                          <div className={styles.tableSubDesc}>{item.location || 'Area Farm'}</div>
+                        </td>
+                        <td>
+                          <span
+                            className={`${styles.statusPill} ${
+                              item.isActive === false ? styles.statusPillTodo : styles.statusPillDone
+                            }`}
+                          >
+                            {item.isActive === false ? 'Dijeda' : 'Aktif'}
+                          </span>
+                        </td>
+                        {(canCreateTask || canUpdateSchedule || canDeleteSchedule) && (
+                          <td>
+                            <div className={styles.tableRowActionGroup}>
+                              {canCreateTask && (
+                                <button
+                                  type="button"
+                                  className={styles.btnTableMini}
+                                  onClick={() => onConvertScheduleToTask(item, parentShift)}
+                                  title="Terbitkan sebagai task di Board hari ini"
+                                >
+                                  + Terbitkan Task
+                                </button>
+                              )}
+                              {canUpdateSchedule && (
+                                <Link
+                                  href={`/tasks/schedules/${item.id}`}
+                                  className={styles.iconActionBtn}
+                                  title="Edit Jadwal"
+                                >
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                  </svg>
+                                </Link>
+                              )}
+                              {canDeleteSchedule && (
+                                <button
+                                  type="button"
+                                  className={`${styles.iconActionBtn} ${styles.iconActionBtnDanger}`}
+                                  onClick={() =>
+                                    setConfirmState({
+                                      type: 'schedule',
+                                      id: item.id,
+                                      title: 'Hapus Jadwal',
+                                      message: `Hapus jadwal "${item.time} — ${item.title}"?`,
+                                    })
+                                  }
+                                  title="Hapus Jadwal"
+                                >
+                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <polyline points="3 6 5 6 21 6" />
+                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || 'Konfirmasi Hapus'}
+        message={confirmState?.message || ''}
+        confirmLabel="Hapus"
+        isBusy={isBusy}
+        onConfirm={handleConfirmAction}
+        onCancel={() => setConfirmState(null)}
+      />
+    </div>
+  );
+}

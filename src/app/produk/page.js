@@ -58,6 +58,7 @@ function GalleryContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const paramCat = (searchParams.get('category') || searchParams.get('form') || '').trim();
+    const paramSubCat = (searchParams.get('subcat') || '').trim();
     const paramGender = (searchParams.get('gender') || '').trim();
     const paramColor = (searchParams.get('color') || searchParams.get('coloration') || '').trim();
     const paramTab = (searchParams.get('tab') || '').trim().toLowerCase();
@@ -78,6 +79,22 @@ function GalleryContent() {
         if (!paramDept || paramDept === 'all') return null;
         return departments.find(d => d.slug === paramDept) || null;
     }, [departments, paramDept]);
+
+    const availableSubCategories = useMemo(() => {
+        if (activeDept) return activeDept.subCategories || [];
+        return departments.flatMap(d => d.subCategories || []);
+    }, [activeDept, departments]);
+
+    const activeSub = useMemo(() => {
+        if (!paramSub || paramSub === 'all') return null;
+        return availableSubCategories.find(s => s.slug.toLowerCase() === paramSub.toLowerCase()) || null;
+    }, [availableSubCategories, paramSub]);
+
+    const activeTier3List = useMemo(() => {
+        if (activeSub) return activeSub.categories || [];
+        if (activeDept) return (activeDept.subCategories || []).flatMap(s => s.categories || []);
+        return departments.flatMap(d => (d.subCategories || []).flatMap(s => s.categories || []));
+    }, [activeSub, activeDept, departments]);
 
     const { products: allProducts, isLoading } = useProducts();
     // Hide soft-deleted (archived) products from the public gallery.
@@ -126,9 +143,11 @@ function GalleryContent() {
     };
 
     const handleDeptChange = (deptSlug) => {
+        setFilters({ genders: [], forms: [], colors: [], brands: [], priceMin: 0, priceMax: 5000000 });
         const params = new URLSearchParams(searchParams.toString());
         params.set('dept', deptSlug);
         params.delete('sub');
+        params.delete('subcat');
         params.delete('category');
         params.delete('form');
         params.delete('gender');
@@ -145,6 +164,7 @@ function GalleryContent() {
         const params = new URLSearchParams(searchParams.toString());
         params.set('dept', 'all');
         params.delete('sub');
+        params.delete('subcat');
         params.delete('category');
         params.delete('form');
         params.delete('gender');
@@ -163,8 +183,26 @@ function GalleryContent() {
         } else {
             params.set('sub', subSlug);
         }
+        params.delete('subcat');
+        params.delete('category');
+        params.delete('form');
         if (activeTab === 'premium') {
             params.set('tab', 'sample');
+        }
+        router.replace(`/produk?${params.toString()}`, { scroll: false });
+    };
+
+    const handleSubCatChange = (catSlug) => {
+        setFilters(prev => ({ ...prev, forms: [] }));
+        const params = new URLSearchParams(searchParams.toString());
+        if (!catSlug || catSlug === 'all') {
+            params.delete('subcat');
+            params.delete('category');
+            params.delete('form');
+        } else {
+            params.set('subcat', catSlug);
+            params.delete('category');
+            params.delete('form');
         }
         router.replace(`/produk?${params.toString()}`, { scroll: false });
     };
@@ -196,21 +234,33 @@ function GalleryContent() {
 
     const forms = useMemo(() => {
         const map = new Map();
-        products.forEach(p => {
-            const formVal = (p.form || '').trim();
-            const catVal = (p.category || '').trim();
-            const val = formVal || catVal;
-            if (val && !map.has(val.toLowerCase())) {
-                map.set(val.toLowerCase(), val);
+        const pushOpt = (val) => {
+            const trimmed = (val || '').trim();
+            if (!trimmed || trimmed === 'Standard' || trimmed === '-') return;
+            if (!map.has(trimmed.toLowerCase())) {
+                map.set(trimmed.toLowerCase(), trimmed);
             }
+        };
+
+        // 1. Prioritaskan data master Sub-Kategori (ProductCategory) dari DB sesuai Departemen & Jenis aktif
+        activeTier3List.forEach(c => pushOpt(c.name));
+
+        // 2. Gabungkan juga nilai legacy pada produk yang cocok dengan departemen/jenis aktif
+        products.forEach(p => {
+            if (activeDept) {
+                if (p.departmentId && p.departmentId !== activeDept.id) return;
+                if (!p.departmentId && !activeDept.isLiveFish) return;
+            }
+            if (activeSub && p.subCategoryId !== activeSub.id) return;
+
+            pushOpt(p.productCategory?.name || p.form || p.category);
         });
-        if (map.size === 0) {
-            ['Plakat', 'Halfmoon', 'Crowntail', 'Giant', 'Double Tail', 'Dumbo Ear'].forEach(f => {
-                map.set(f.toLowerCase(), f);
-            });
+
+        if (map.size === 0 && activeDept?.isLiveFish !== false) {
+            ['Plakat', 'Halfmoon', 'Crowntail', 'Giant', 'Double Tail', 'Dumbo Ear'].forEach(f => pushOpt(f));
         }
         return Array.from(map.values()).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-    }, [products]);
+    }, [activeTier3List, products, activeDept, activeSub]);
 
     const colors = useMemo(() => {
         const map = new Map();
@@ -354,14 +404,30 @@ function GalleryContent() {
             }
         }
 
-        // 2. Tingkat 2 (Sub-Kategori)
+        // 2. Tingkat 2 (Jenis / Kategori)
         if (paramSub && paramSub !== 'all') {
             result = result.filter(p => {
                 if (p.subCategory?.slug) return p.subCategory.slug.toLowerCase() === paramSub.toLowerCase();
                 if (p.subCategoryId) {
-                    const currentDept = departments.find(x => x.slug === paramDept);
-                    const targetSub = currentDept?.subCategories?.find(s => s.slug.toLowerCase() === paramSub.toLowerCase());
+                    const targetSub = availableSubCategories.find(s => s.slug.toLowerCase() === paramSub.toLowerCase());
                     return p.subCategoryId === targetSub?.id;
+                }
+                return false;
+            });
+        }
+
+        // 2b. Tingkat 3 (Sub-Kategori dari URL ?subcat=...)
+        if (paramSubCat && paramSubCat !== 'all') {
+            const targetSlug = paramSubCat.toLowerCase();
+            const targetCat = activeTier3List.find(c => c.slug.toLowerCase() === targetSlug);
+            result = result.filter(p => {
+                if (targetCat && p.productCategoryId === targetCat.id) return true;
+                if (p.productCategory?.slug && p.productCategory.slug.toLowerCase() === targetSlug) return true;
+                if (targetCat) {
+                    const pForm = (p.form || '').trim().toLowerCase();
+                    const pCat = (p.category || '').trim().toLowerCase();
+                    const tName = targetCat.name.trim().toLowerCase();
+                    if (pForm === tName || pCat === tName) return true;
                 }
                 return false;
             });
@@ -412,9 +478,10 @@ function GalleryContent() {
         if (filters.forms.length > 0) {
             const selectedForms = filters.forms.map(f => f.trim().toLowerCase());
             result = result.filter(p => {
+                const pSubCat = (p.productCategory?.name || '').trim().toLowerCase();
                 const pForm = (p.form || '').trim().toLowerCase();
                 const pCat = (p.category || '').trim().toLowerCase();
-                return selectedForms.includes(pForm) || selectedForms.includes(pCat);
+                return selectedForms.includes(pSubCat) || selectedForms.includes(pForm) || selectedForms.includes(pCat);
             });
         }
 
@@ -446,7 +513,7 @@ function GalleryContent() {
         }
 
         return result;
-    }, [filters, sortBy, products, activeTab, paramDept, paramSub, departments]);
+    }, [filters, sortBy, products, activeTab, paramDept, paramSub, paramSubCat, departments, availableSubCategories, activeTier3List]);
 
     if (isLoading) {
         return (
@@ -479,6 +546,7 @@ function GalleryContent() {
     const clearFilters = () => {
         setFilters({ genders: [], forms: [], colors: [], brands: [], priceMin: 0, priceMax: 5000000 });
         const params = new URLSearchParams(searchParams.toString());
+        params.delete('subcat');
         params.delete('category');
         params.delete('form');
         params.delete('gender');
@@ -678,7 +746,7 @@ function GalleryContent() {
                     </div>
                 </div>
 
-                {/* Tingkat 2: Sub-Kategori Pills Bar */}
+                {/* Tingkat 2: Jenis / Kategori Pills Bar */}
                 <div className={styles.subCategoryPillsContainer}>
                     <div className={styles.subCategoryPillsList}>
                         <button
@@ -716,7 +784,7 @@ function GalleryContent() {
                             </button>
                         )}
 
-                        {activeDept?.subCategories?.map((sub) => {
+                        {availableSubCategories.map((sub) => {
                             const isSubActive = paramSub === sub.slug && activeTab !== 'premium';
                             const count = sub._count?.products || 0;
                             const subIcon = getSubCategoryIcon(sub.slug, sub.name, sub.image);
@@ -744,6 +812,36 @@ function GalleryContent() {
                         })}
                     </div>
                 </div>
+
+                {/* Tingkat 3: Sub-Kategori Pills Bar (tampil ketika jenis yang dipilih memiliki sub-kategori di DB) */}
+                {activeSub && activeSub.categories && activeSub.categories.length > 0 && (
+                    <div className={styles.tier3PillsContainer}>
+                        <div className={styles.tier3PillsList}>
+                            <button
+                                type="button"
+                                className={`${styles.tier3Pill} ${(!paramSubCat || paramSubCat === 'all') ? styles.tier3PillActive : ''}`}
+                                onClick={() => handleSubCatChange('all')}
+                            >
+                                Semua {activeSub.name}
+                            </button>
+                            {activeSub.categories.map((cat) => {
+                                const isCatActive = paramSubCat.toLowerCase() === cat.slug.toLowerCase();
+                                const catCount = cat._count?.products || 0;
+                                return (
+                                    <button
+                                        key={cat.id}
+                                        type="button"
+                                        className={`${styles.tier3Pill} ${isCatActive ? styles.tier3PillActive : ''}`}
+                                        onClick={() => handleSubCatChange(cat.slug)}
+                                    >
+                                        <span>{cat.name}</span>
+                                        {catCount > 0 && <span className={styles.subCatCount}>({catCount})</span>}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
 
                 {/* Mobile action bar — Filter + Sort sejajar (mobile only) */}
                 <div className="mobileActionBar">
@@ -853,9 +951,9 @@ function GalleryContent() {
 
                                 <hr className="divider" />
 
-                                {/* Form Filter */}
+                                {/* Sub-Kategori / Form Filter */}
                                 <div className="filterSection">
-                                    <h3 className="filterSectionTitle">Form / Tail Type</h3>
+                                    <h3 className="filterSectionTitle">Sub-Kategori</h3>
                                     <div className="checkboxGroupScrollable">
                                         {forms.map(form => (
                                             <label key={form} className="checkboxLabel">
@@ -895,27 +993,50 @@ function GalleryContent() {
                             </>
                         ) : (
                             /* Filter Khusus Barang Kering / Peralatan / Pakan */
-                            brands.length > 0 && (
-                                <>
-                                    <div className="filterSection">
-                                        <h3 className="filterSectionTitle">Merk / Brand</h3>
-                                        <div className="checkboxGroup">
-                                            {brands.map(brand => (
-                                                <label key={brand} className="checkboxLabel">
-                                                    <input
-                                                        type="checkbox"
-                                                        className="checkboxInput"
-                                                        checked={(filters.brands || []).some(b => b.trim().toLowerCase() === brand.trim().toLowerCase())}
-                                                        onChange={() => handleCheckboxChange('brands', brand)}
-                                                    />
-                                                    <span className="checkboxText">{brand}</span>
-                                                </label>
-                                            ))}
+                            <>
+                                {forms.length > 0 && (
+                                    <>
+                                        <div className="filterSection">
+                                            <h3 className="filterSectionTitle">Sub-Kategori</h3>
+                                            <div className="checkboxGroupScrollable">
+                                                {forms.map(form => (
+                                                    <label key={form} className="checkboxLabel">
+                                                        <input
+                                                            type="checkbox"
+                                                            className="checkboxInput"
+                                                            checked={filters.forms.some(f => f.trim().toLowerCase() === form.trim().toLowerCase())}
+                                                            onChange={() => handleCheckboxChange('forms', form)}
+                                                        />
+                                                        <span className="checkboxText">{form}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
                                         </div>
-                                    </div>
-                                    <hr className="divider" />
-                                </>
-                            )
+                                        <hr className="divider" />
+                                    </>
+                                )}
+                                {brands.length > 0 && (
+                                    <>
+                                        <div className="filterSection">
+                                            <h3 className="filterSectionTitle">Merk / Brand</h3>
+                                            <div className="checkboxGroup">
+                                                {brands.map(brand => (
+                                                    <label key={brand} className="checkboxLabel">
+                                                        <input
+                                                            type="checkbox"
+                                                            className="checkboxInput"
+                                                            checked={(filters.brands || []).some(b => b.trim().toLowerCase() === brand.trim().toLowerCase())}
+                                                            onChange={() => handleCheckboxChange('brands', brand)}
+                                                        />
+                                                        <span className="checkboxText">{brand}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <hr className="divider" />
+                                    </>
+                                )}
+                            </>
                         )}
 
                         {/* Price Filter */}

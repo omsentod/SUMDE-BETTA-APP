@@ -8,7 +8,11 @@ export const LEGACY_ALIASES = {
   'orders:write': ['orders:update', 'orders:cancel'],
   'shipping:manage': ['shipping:pickup', 'shipping:label', 'shipping:view', 'shipping:packing'],
   'products:manage': ['products:create', 'products:update', 'products:delete', 'products:import', 'products:view'],
-  'events:manage': ['events:create', 'events:update', 'events:delete', 'events:view', 'events:telegram', 'events:tiktok'],
+  'events:manage': ['events:create', 'events:update', 'events:delete', 'events:view'],
+  'telegram:manage': ['telegram:view', 'telegram:manage', 'events:telegram'],
+  'events:telegram': ['telegram:view', 'telegram:manage'],
+  'tiktok:manage': ['tiktok:view', 'tiktok:manage', 'events:tiktok'],
+  'events:tiktok': ['tiktok:view', 'tiktok:manage'],
   'reports:view': ['reports:view', 'reports:export'],
   'users:manage': ['users:view', 'users:update', 'users:delete'],
   'roles:manage': ['roles:view', 'roles:create', 'roles:update', 'roles:delete'],
@@ -32,25 +36,33 @@ export const PERMISSION_IMPLICATIONS = {
     'orders:update',
     'orders:cancel',
     'orders:export',
-    'shipping:pickup',
-    'shipping:label',
+    'orders:write',
   ],
   'shipping:view': [
     'shipping:pickup',
     'shipping:label',
     'shipping:packing',
+    'shipping:manage',
   ],
   'products:view': [
     'products:create',
     'products:update',
     'products:delete',
     'products:import',
+    'products:manage',
   ],
   'events:view': [
     'events:create',
     'events:update',
     'events:delete',
+    'events:manage',
+  ],
+  'telegram:view': [
+    'telegram:manage',
     'events:telegram',
+  ],
+  'tiktok:view': [
+    'tiktok:manage',
     'events:tiktok',
   ],
   'reports:view': [
@@ -59,15 +71,28 @@ export const PERMISSION_IMPLICATIONS = {
   'users:view': [
     'users:update',
     'users:delete',
+    'users:manage',
   ],
   'roles:view': [
     'roles:create',
     'roles:update',
     'roles:delete',
+    'roles:manage',
   ],
   'chat:view': [
     'chat:reply',
     'chat:templates',
+    'chat:manage',
+  ],
+  'tasks:view': [
+    'tasks:create',
+    'tasks:update',
+    'tasks:delete',
+  ],
+  'schedules:view': [
+    'schedules:create',
+    'schedules:update',
+    'schedules:delete',
   ],
 };
 
@@ -147,7 +172,8 @@ export function getFirstAccessibleAdminRoute(can) {
   if (can('users:view')) return '/admin/users';
   if (can('roles:view')) return '/admin/users';
   if (can('events:view')) return '/admin/events';
-  if (can('events:telegram')) return '/admin/telegram';
-  if (can('events:tiktok')) return '/admin/tiktok-live';
+  if (can('telegram:view') || can('events:telegram')) return '/admin/telegram';
+  if (can('tiktok:view') || can('events:tiktok')) return '/admin/tiktok-live';
+  if (can('tasks:view') || can('schedules:view')) return '/tasks';
   return null;
 }

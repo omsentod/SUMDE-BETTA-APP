@@ -45,6 +45,8 @@ function getActionBadgeClass(action) {
       return styles.actionBadgeDelete;
     case 'widget':
       return styles.actionBadgeWidget;
+    case 'manage':
+      return styles.actionBadgeManage || styles.actionBadgeCustom;
     default:
       return styles.actionBadgeCustom;
   }

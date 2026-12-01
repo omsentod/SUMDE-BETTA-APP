@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import prisma from '@/lib/prisma';
 import { applyBiteshipUpdate } from '@/lib/shipmentStatus';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 // Real-time push path for Biteship shipment updates. The actual status
 // transition logic lives in src/lib/shipmentStatus.js so it stays identical
@@ -143,6 +144,10 @@ export async function POST(request) {
       waybillId,
       source: 'webhook',
     });
+
+    if (updateResult?.to && updateResult.to !== order.status) {
+      await syncOrderOperationalTasksSafe(prisma, { trigger: 'shipping_webhook' });
+    }
 
     console.log(
       `Biteship webhook processed: Order #${order.id.slice(0, 8)} (${order.status} → ${updateResult.to}) | status=${biteshipStatus} waybill=${waybillId || 'none'}`

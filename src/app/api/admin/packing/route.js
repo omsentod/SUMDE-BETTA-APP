@@ -7,7 +7,6 @@ export async function GET(request) {
     await requirePermission(request, [
       'shipping:packing',
       'shipping:manage',
-      'orders:view',
     ]);
 
     const { searchParams } = new URL(request.url);

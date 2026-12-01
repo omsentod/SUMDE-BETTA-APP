@@ -2692,19 +2692,15 @@
     display: inline !important;
   }
 
-  /* Control Bar on Mobile: Search and all filters in ONE SINGLE ROW */
+  /* Control Bar on Mobile: Full-width search on top, dedicated scrollable filter pills below */
   .controlBar {
     display: flex;
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: nowrap;
-    gap: 6px;
-    padding: 6px 8px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
     border-radius: 12px;
-    overflow-x: auto;
-    overflow-y: visible;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    overflow: visible;
   }
 
   .controlBar::-webkit-scrollbar {
@@ -2712,23 +2708,24 @@
   }
 
   .searchInputWrap {
-    flex: 0 0 120px;
-    min-width: 110px;
-    max-width: 130px;
-    width: auto;
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    flex: none;
   }
 
   .searchIcon {
-    left: 8px;
-    width: 13px;
-    height: 13px;
+    left: 10px;
+    width: 14px;
+    height: 14px;
   }
 
   .searchInput {
-    height: 32px;
-    padding: 0 8px 0 25px;
-    font-size: 0.75rem;
+    height: 36px;
+    padding: 0 10px 0 32px;
+    font-size: 0.82rem;
     border-radius: 8px;
+    width: 100%;
   }
 
   .tabRow,
@@ -2737,31 +2734,67 @@
     flex-direction: row;
     align-items: center;
     flex-wrap: nowrap;
-    gap: 6px;
-    width: auto;
-    flex: 0 0 auto;
-    overflow: visible;
+    gap: 8px;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .tabRow::-webkit-scrollbar,
+  .filterGroup::-webkit-scrollbar {
+    display: none;
   }
 
   .filterSelectWrap {
     flex: 0 0 auto;
-    min-width: auto;
+    width: auto;
+    min-width: fit-content;
     max-width: none;
+  }
+
+  .customSelectRoot {
     width: auto;
   }
 
+  .customSelectTrigger {
+    white-space: nowrap;
+  }
+
   .customSelectTriggerSm {
-    min-height: 32px;
-    height: 32px;
-    padding: 0 8px;
-    font-size: 0.75rem;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.78rem;
     border-radius: 8px;
-    gap: 5px;
+    gap: 6px;
+    white-space: nowrap;
+    width: auto;
+    min-width: fit-content;
+    box-sizing: border-box;
+  }
+
+  .customSelectTriggerLeft {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: fit-content;
+    white-space: nowrap;
+  }
+
+  .customSelectValue {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: fit-content;
+    white-space: nowrap;
   }
 
   .customSelectTriggerSm .customSelectLeadingIcon svg {
-    width: 12px;
-    height: 12px;
+    width: 13px;
+    height: 13px;
   }
 
   .customSelectTriggerSm .customSelectChevron {
@@ -2770,7 +2803,11 @@
   }
 
   .customSelectTriggerSm .customSelectValueMain {
-    font-size: 0.74rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .customSelectTriggerSm .customSelectValueSub {
@@ -2779,9 +2816,9 @@
 
   .waQuickFilterBtn {
     flex: 0 0 auto;
-    height: 32px;
-    padding: 0 8px;
-    font-size: 0.75rem;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.78rem;
     border-radius: 8px;
     gap: 5px;
     white-space: nowrap;
@@ -2804,18 +2841,18 @@
 
   .customDateRange {
     flex: 0 0 auto;
-    min-height: 32px;
-    height: 32px;
-    padding: 0 6px;
+    min-height: 34px;
+    height: 34px;
+    padding: 0 8px;
     border-radius: 8px;
-    gap: 4px;
+    gap: 5px;
     white-space: nowrap;
   }
 
   .customDateRange .calendarIcon svg,
   .calendarIconBtn svg {
-    width: 12px;
-    height: 12px;
+    width: 13px;
+    height: 13px;
   }
 
   .datePresetBtn {
@@ -2830,21 +2867,21 @@
   }
 
   .customDateRange .dateInput {
-    font-size: 0.70rem;
-    width: 82px;
+    font-size: 0.72rem;
+    width: 88px;
   }
 
   .customDateRange .dateSeparator {
-    font-size: 0.70rem;
+    font-size: 0.72rem;
   }
 
   .resetFiltersBtn {
     flex: 0 0 auto;
-    height: 32px;
-    padding: 0 8px;
-    font-size: 0.75rem;
+    height: 34px;
+    padding: 0 10px;
+    font-size: 0.78rem;
     border-radius: 8px;
-    gap: 4px;
+    gap: 5px;
     white-space: nowrap;
   }
 
@@ -2853,14 +2890,15 @@
     height: 12px;
   }
 
-  /* LiveSelect Bottom Sheet on Mobile */
+  /* LiveSelect Bottom Sheet on Mobile (Escaped via createPortal to document.body) */
   .customSelectBackdrop {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.52);
-    backdrop-filter: blur(2px);
-    z-index: 1400;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: 9998;
     animation: fadeInBackdrop 0.18s ease-out;
   }
 
@@ -2870,27 +2908,28 @@
     bottom: 0;
     left: 0;
     right: 0;
-    width: 100%;
-    min-width: 100%;
-    max-height: 75vh;
-    border-radius: 18px 18px 0 0;
+    width: 100vw;
+    min-width: 100vw;
+    max-height: 80vh;
+    border-radius: 20px 20px 0 0;
     background: var(--modal-bg, var(--bg-card));
     border: 1px solid var(--border-color);
     border-bottom: none;
-    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4);
-    z-index: 1500;
-    padding: 10px 14px 24px;
-    gap: 8px;
-    animation: slideUpSheet 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.45);
+    z-index: 9999;
+    padding: 12px 16px 28px;
+    gap: 10px;
+    box-sizing: border-box;
+    animation: slideUpSheet 0.24s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .customSelectSheetHandle {
     display: block;
-    width: 38px;
+    width: 40px;
     height: 4px;
     background: var(--border-color);
     border-radius: 999px;
-    margin: 2px auto 6px;
+    margin: 2px auto 8px;
     flex-shrink: 0;
   }
 
@@ -2898,7 +2937,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 4px 6px;
+    padding: 0 4px 8px;
     border-bottom: 1px solid var(--border-color);
     margin-bottom: 4px;
     flex-shrink: 0;
@@ -2906,7 +2945,7 @@
 
   .customSelectSheetTitle {
     display: inline;
-    font-size: 0.86rem;
+    font-size: 0.92rem;
     font-weight: 700;
     color: var(--text-main);
   }
@@ -2915,31 +2954,55 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
     border: none;
     background: var(--bg-main);
     color: var(--text-muted);
     cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
   }
 
   .customSelectSheetClose:hover {
     color: var(--text-main);
+    background: var(--bg-hover);
+  }
+
+  .customSelectSearchWrap {
+    padding: 0;
+  }
+
+  .customSelectSearchInput {
+    height: 38px;
+    font-size: 0.86rem;
+    border-radius: 10px;
+  }
+
+  .customSelectList {
+    max-height: calc(80vh - 140px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 8px;
   }
 
   .customSelectOption {
-    padding: 10px 12px;
-    min-height: 42px;
-    border-radius: 8px;
+    padding: 12px 14px;
+    min-height: 44px;
+    border-radius: 10px;
+    font-size: 0.86rem;
   }
 
   .customSelectOptionLabel {
-    font-size: 0.84rem;
+    font-size: 0.88rem;
+    font-weight: 600;
   }
 
   .customSelectOptionSub {
-    font-size: 0.72rem;
+    font-size: 0.74rem;
   }
 
   /* Compact Mobile Table */

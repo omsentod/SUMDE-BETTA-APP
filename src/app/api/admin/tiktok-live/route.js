@@ -14,7 +14,9 @@ export const dynamic = 'force-dynamic';
 
 function sanitizeImageUrl(raw) {
   const str = String(raw || '').trim();
-  if (!str) return LIVE_ITEM_PLACEHOLDER_IMAGE;
+  if (!str || str === '/img/betta-1.png' || str === '/images/placeholder.png') {
+    return LIVE_ITEM_PLACEHOLDER_IMAGE;
+  }
   if (str.startsWith('/') || str.startsWith('https://') || str.startsWith('http://')) {
     return str.slice(0, 500);
   }
@@ -23,7 +25,7 @@ function sanitizeImageUrl(raw) {
 
 export async function GET(request) {
   try {
-    await requirePermission(request, ['events:view', 'events:manage', 'orders:view', 'products:view']);
+    await requirePermission(request, ['tiktok:view', 'tiktok:manage', 'events:tiktok']);
 
     await ensureDefaultTikTokAccounts(prisma);
 
@@ -127,7 +129,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    await requirePermission(request, ['events:manage', 'orders:update', 'products:manage']);
+    await requirePermission(request, ['tiktok:manage', 'events:tiktok']);
 
     const body = await request.json();
     const {

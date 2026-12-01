@@ -1,34 +1,38 @@
 'use client';
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { usePathname } from 'next/navigation';
 
 const ThemeContext = createContext();
+const TASKS_THEME_STORAGE_KEY = 'sumde-tasks-theme';
 
 export function ThemeProvider({ children }) {
-    const [theme, setTheme] = useState('light');
+    const pathname = usePathname() || '';
+    const isTasksRoute = pathname.startsWith('/tasks');
+    const [tasksTheme, setTasksTheme] = useState('dark');
 
-    // Load persisted theme (SSR-safe: default first, hydrate on mount)
+    // Hydrate task workspace theme preference; all other routes are locked to light mode
     useEffect(() => {
-        // ── THEME TOGGLE DINONAKTIFKAN SEMENTARA ──────────────────────────
-        // Fitur dark/light mode dimatikan sementara: app dikunci ke mode
-        // terang, mengabaikan preferensi tersimpan (termasuk user yang dulu
-        // menyimpan "dark"). Untuk mengaktifkan lagi: kembalikan baris
-        // localStorage di bawah, hapus paksa-'light', dan uncomment tombol
-        // toggle di Header.js + AdminHeader.js.
-        // const savedTheme = localStorage.getItem('sumde-theme') || 'light';
-        const savedTheme = 'light';
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- SSR-safe localStorage hydration
-        setTheme(savedTheme);
-        document.documentElement.setAttribute('data-theme', savedTheme);
+        const stored = localStorage.getItem(TASKS_THEME_STORAGE_KEY);
+        if (stored === 'light' || stored === 'dark') {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- SSR-safe localStorage hydration
+            setTasksTheme(stored);
+        }
     }, []);
+
+    const theme = isTasksRoute ? tasksTheme : 'light';
+
+    useEffect(() => {
+        document.documentElement.setAttribute('data-theme', theme);
+    }, [theme]);
 
     const toggleTheme = useCallback(() => {
-        setTheme((prev) => {
+        if (!isTasksRoute) return;
+        setTasksTheme((prev) => {
             const next = prev === 'dark' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-theme', next);
-            localStorage.setItem('sumde-theme', next);
+            localStorage.setItem(TASKS_THEME_STORAGE_KEY, next);
             return next;
         });
-    }, []);
+    }, [isTasksRoute]);
 
     const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
 

@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import AdminConfirmModal, { useConfirmModal } from '@/components/admin/AdminConfirmModal';
 import { useToast } from '@/context/ToastContext';
@@ -37,10 +37,12 @@ function getWhatsAppUrl(phone, name) {
   return `https://wa.me/${cleanNumber}?text=${text}`;
 }
 
-export default function AdminUsersPage() {
+function AdminUsersPageInner() {
   const { currentUser, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab');
 
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -66,7 +68,19 @@ export default function AdminUsersPage() {
   const canViewRoles = canUser(currentUser, 'roles:view');
   const canManageRoles = canUser(currentUser, 'roles:update');
 
-  const [activeTab, setActiveTab] = useState(() => (!canViewUsers && canViewRoles ? 'roles' : 'users'));
+  const [activeTab, setActiveTab] = useState(() => {
+    if (tabParam === 'roles' && canViewRoles) return 'roles';
+    return !canViewUsers && canViewRoles ? 'roles' : 'users';
+  });
+  const [prevTabParam, setPrevTabParam] = useState(tabParam);
+  if (tabParam !== prevTabParam) {
+    setPrevTabParam(tabParam);
+    if (tabParam === 'roles' && canViewRoles) {
+      setActiveTab('roles');
+    } else if (tabParam === 'users' && canViewUsers) {
+      setActiveTab('users');
+    }
+  }
 
   useEffect(() => {
     if (!authLoading) {
@@ -691,5 +705,13 @@ export default function AdminUsersPage() {
       {/* MODAL 3: KONFIRMASI HAPUS */}
       <AdminConfirmModal state={confirm.state} onClose={confirm.close} />
     </div>
+  );
+}
+
+export default function AdminUsersPage() {
+  return (
+    <Suspense fallback={<div className="container" style={{ padding: '6rem 0', textAlign: 'center' }}>Memuat...</div>}>
+      <AdminUsersPageInner />
+    </Suspense>
   );
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
 import { createNotification, notifyAllAdmins } from '@/lib/notification';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 // POST /api/admin/orders/bulk/mark-printed
 // Body: { orderIds: string[] }
@@ -12,7 +13,7 @@ import { createNotification, notifyAllAdmins } from '@/lib/notification';
 // Order yang sudah PROCESSING / SHIPPED / COMPLETED tidak diubah agar aman dari downgrade.
 export async function POST(request) {
   try {
-    await requirePermission(request, ['shipping:label', 'orders:write', 'shipping:manage']);
+    const session = await requirePermission(request, ['shipping:label', 'orders:write', 'shipping:manage']);
 
     const { orderIds } = await request.json();
     if (!Array.isArray(orderIds) || orderIds.length === 0) {
@@ -90,6 +91,11 @@ export async function POST(request) {
       .map((r) => r.orderId);
 
     if (newlyPrintedIds.length > 0) {
+      await syncOrderOperationalTasksSafe(prisma, {
+        trigger: 'print',
+        actorUserId: session?.id || null,
+      });
+
       // Jalankan secara asynchronous (jangan memblokir response dialog cetak admin)
       import('@/lib/telegram')
         .then(({ sendPackingBaggingAlertTelegram }) =>

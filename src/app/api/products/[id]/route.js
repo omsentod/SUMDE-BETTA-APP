@@ -3,6 +3,8 @@ import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
 import { normalizeImages, findCoverImage } from '@/lib/productImages';
 import { validateWholesaleTiersInput } from '@/lib/wholesale';
+import { validateAndNormalizeVariantsInput } from '@/lib/variants';
+import { saveProductVariantsTx } from '@/lib/variantStock';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +16,7 @@ export async function GET(request, { params }) {
       include: {
         department: true,
         subCategory: true,
+        productCategory: true,
         variants: { orderBy: { displayOrder: 'asc' } },
       },
     });
@@ -33,7 +36,7 @@ export async function PUT(request, { params }) {
       image, images, isPremium, statsForm, age, statsSpirit,
       isSold, quantity, variants, soldCount, isArchived,
       videoUrl, isDailyDrop, dropNumber,
-      departmentId, subCategoryId, brand, weight,
+      departmentId, subCategoryId, productCategoryId, brand, weight,
       isWholesale, wholesaleTiers,
     } = await request.json();
 
@@ -59,6 +62,22 @@ export async function PUT(request, { params }) {
         dataToUpdate.subCategory = { connect: { id: subCategoryId } };
       } else {
         dataToUpdate.subCategory = { disconnect: true };
+      }
+    }
+    if (productCategoryId !== undefined) {
+      if (productCategoryId) {
+        const pc = await prisma.productCategory.findUnique({
+          where: { id: productCategoryId },
+          select: { id: true, name: true },
+        });
+        if (!pc) {
+          return NextResponse.json({ error: 'Sub-kategori produk tidak ditemukan.' }, { status: 400 });
+        }
+        dataToUpdate.productCategory = { connect: { id: pc.id } };
+        dataToUpdate.form = pc.name;
+        dataToUpdate.category = pc.name;
+      } else {
+        dataToUpdate.productCategory = { disconnect: true };
       }
     }
     if (brand !== undefined) dataToUpdate.brand = brand ? brand.trim() : null;
@@ -103,56 +122,17 @@ export async function PUT(request, { params }) {
 
     if (Array.isArray(variants)) {
       if (variants.length > 0) {
-        const sizeSet = new Set();
-        for (const v of variants) {
-          const s = (v.size || '').trim();
-          if (!s) {
-            return NextResponse.json({ error: 'Nama varian tidak boleh kosong.' }, { status: 400 });
-          }
-          if (sizeSet.has(s.toLowerCase())) {
-            return NextResponse.json({ error: `Nama varian "${s}" tidak boleh duplikat.` }, { status: 400 });
-          }
-          sizeSet.add(s.toLowerCase());
+        const variantValidation = validateAndNormalizeVariantsInput(variants);
+        if (!variantValidation.valid) {
+          return NextResponse.json({ error: variantValidation.error }, { status: 400 });
         }
 
-        const totalStock = variants.reduce((sum, v) => sum + (parseInt(v.stock) || 0), 0);
-        dataToUpdate.quantity = totalStock;
-        dataToUpdate.isSold = totalStock === 0;
-
-        const existingVariants = await prisma.productVariant.findMany({ where: { productId: id } });
-        const existingIds = new Set(existingVariants.map(v => v.id));
-        const incomingIds = new Set(variants.filter(v => v.id).map(v => v.id));
-        const toDelete = [...existingIds].filter(vid => !incomingIds.has(vid));
-
-        await prisma.$transaction([
-          ...(toDelete.length > 0
-            ? [prisma.productVariant.deleteMany({ where: { id: { in: toDelete } } })]
-            : []),
-          ...variants.map((v, idx) =>
-            v.id
-              ? prisma.productVariant.update({
-                  where: { id: v.id },
-                  data: {
-                    size: v.size,
-                    stock: parseInt(v.stock) || 0,
-                    price: v.price !== undefined && v.price !== '' ? parseFloat(v.price) : null,
-                    imageUrl: v.imageUrl || null,
-                    displayOrder: idx,
-                  },
-                })
-              : prisma.productVariant.create({
-                  data: {
-                    productId: id,
-                    size: v.size,
-                    stock: parseInt(v.stock) || 0,
-                    price: v.price !== undefined && v.price !== '' ? parseFloat(v.price) : null,
-                    imageUrl: v.imageUrl || null,
-                    displayOrder: idx,
-                  },
-                })
-          ),
-          prisma.product.update({ where: { id }, data: dataToUpdate }),
-        ]);
+        await prisma.$transaction(async (tx) => {
+          const { totalStock } = await saveProductVariantsTx(tx, id, variantValidation.variants);
+          dataToUpdate.quantity = totalStock;
+          dataToUpdate.isSold = totalStock === 0;
+          await tx.product.update({ where: { id }, data: dataToUpdate });
+        });
       } else {
         // Varian kosong (misal produk diubah menjadi produk tunggal tanpa varian)
         const qty = quantity !== undefined ? Math.max(0, parseInt(quantity) || 0) : 0;
@@ -178,6 +158,7 @@ export async function PUT(request, { params }) {
       include: {
         department: true,
         subCategory: true,
+        productCategory: true,
         variants: { orderBy: { displayOrder: 'asc' } },
       },
     });

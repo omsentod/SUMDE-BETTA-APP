@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
 import { createShipment } from '@/lib/shipping';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 // POST /api/admin/orders/bulk/pickup
 // Body: { orderIds: string[] }
@@ -22,7 +23,7 @@ export async function POST(request) {
 
     const orders = await prisma.order.findMany({
       where: { id: { in: orderIds } },
-      include: { items: true },
+      include: { items: { include: { variant: true } } },
     });
 
     const results = [];
@@ -42,7 +43,10 @@ export async function POST(request) {
         continue;
       }
 
-      const totalQty = order.items.reduce((s, i) => s + i.quantity, 0);
+      const totalQty = order.items.reduce((s, i) => {
+        const unitCount = Math.max(1, parseInt(i.unitCount, 10) || parseInt(i.variant?.unitCount, 10) || 1);
+        return s + i.quantity * unitCount;
+      }, 0);
       try {
         const shipmentData = await createShipment(order, totalQty);
         const freshWaybill =
@@ -75,6 +79,10 @@ export async function POST(request) {
         console.error(`Bulk pickup failed for order ${orderId}:`, err);
         results.push({ orderId, ok: false, error: err.message || 'Biteship error' });
       }
+    }
+
+    if (results.some((r) => r.ok)) {
+      await syncOrderOperationalTasksSafe(prisma, { trigger: 'print' });
     }
 
     return NextResponse.json({ results });

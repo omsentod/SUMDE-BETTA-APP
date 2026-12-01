@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
 import { createShipment } from '@/lib/shipping';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 export async function POST(request, { params }) {
   try {
@@ -10,7 +11,7 @@ export async function POST(request, { params }) {
     const { id } = await params;
     const order = await prisma.order.findUnique({
       where: { id },
-      include: { items: true }
+      include: { items: { include: { variant: true } } }
     });
 
     if (!order) {
@@ -36,7 +37,10 @@ export async function POST(request, { params }) {
       );
     }
 
-    const totalQty = order.items.reduce((sum, item) => sum + item.quantity, 0);
+    const totalQty = order.items.reduce((sum, item) => {
+      const unitCount = Math.max(1, parseInt(item.unitCount, 10) || parseInt(item.variant?.unitCount, 10) || 1);
+      return sum + item.quantity * unitCount;
+    }, 0);
 
     // Book (or, when Biteship's async allocation hasn't produced a waybill yet,
     // re-use the existing shipment id and simply wait for the webhook to fill
@@ -83,6 +87,8 @@ export async function POST(request, { params }) {
       data,
       include: { items: { include: { product: true } } }
     });
+
+    await syncOrderOperationalTasksSafe(prisma, { trigger: 'print' });
 
     return NextResponse.json({
       ...updated,

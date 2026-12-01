@@ -9,6 +9,7 @@ const existingPrisma = globalForPrisma.prisma;
 const isFreshPrisma = existingPrisma &&
   existingPrisma.department &&
   existingPrisma.subCategory &&
+  existingPrisma.productCategory &&
   existingPrisma.conversation &&
   existingPrisma.chatTemplate &&
   existingPrisma.chatMessage &&
@@ -16,6 +17,7 @@ const isFreshPrisma = existingPrisma &&
   existingPrisma._runtimeDataModel?.models?.ChatSetting?.fields?.some((f) => f.name === 'adminLastActiveAt') &&
   existingPrisma._runtimeDataModel?.models?.ChatTemplate?.fields?.some((f) => f.name === 'answerText') &&
   existingPrisma._runtimeDataModel?.models?.Product?.fields?.some((f) => f.name === 'isWholesale') &&
+  existingPrisma._runtimeDataModel?.models?.Product?.fields?.some((f) => f.name === 'productCategoryId') &&
   existingPrisma._runtimeDataModel?.models?.TikTokLiveBasket?.fields?.some((f) => f.name === 'claimToken') &&
   existingPrisma._runtimeDataModel?.models?.TikTokLiveBasket?.fields?.some((f) => f.name === 'whatsappNumber') &&
   existingPrisma._runtimeDataModel?.models?.TikTokLiveBasket?.fields?.some((f) => f.name === 'waSentAt') &&

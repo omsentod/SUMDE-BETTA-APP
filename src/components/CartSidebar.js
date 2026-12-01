@@ -342,13 +342,16 @@ export default function CartSidebar() {
 
                                     {item.selectedSize && (
                                         <div className={styles.variantTag}>
-                                            <span>Varian: {item.selectedSize}</span>
+                                            <span>
+                                                Varian: {item.selectedSize}
+                                                {item.unitCount > 1 ? ` (${item.unitCount} ekor/unit)` : ''}
+                                            </span>
                                         </div>
                                     )}
 
                                     {item.isWholesale && item.basePrice && item.price < item.basePrice && (
                                         <div style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 600, marginTop: '2px' }}>
-                                            Partai aktif: hemat Rp {Math.round(item.basePrice - item.price).toLocaleString('id-ID')}/ekor
+                                            Partai aktif: hemat Rp {Math.round(item.basePrice - item.price).toLocaleString('id-ID')}{item.unitCount > 1 ? '/unit' : '/ekor'}
                                         </div>
                                     )}
 

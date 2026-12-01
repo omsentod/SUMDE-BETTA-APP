@@ -1,6 +1,17 @@
 import crypto from 'crypto';
 
-export const LIVE_ITEM_PLACEHOLDER_IMAGE = '/img/betta-1.png';
+export const LIVE_ITEM_PLACEHOLDER_IMAGE = '/img/tab-betta-multicolor.svg';
+
+/**
+ * Mengembalikan URL gambar item TikTok Live dengan fallback ke SVG ikon produk
+ * jika belum ada foto atau masih menggunakan placeholder lama.
+ */
+export function getLiveItemImage(image) {
+  if (!image || image === '/img/betta-1.png' || image === '/images/placeholder.png') {
+    return LIVE_ITEM_PLACEHOLDER_IMAGE;
+  }
+  return image;
+}
 
 export const DEFAULT_TIKTOK_ACCOUNTS = [
   { name: 'Akun Live 1', handle: '@sumdebetta.live1', orderIndex: 0 },

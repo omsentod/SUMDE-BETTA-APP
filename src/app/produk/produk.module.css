@@ -257,8 +257,65 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    margin: 0 0 2rem;
+    margin: 0 0 0.85rem;
     width: 100%;
+}
+
+.tier3PillsContainer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0 0 1.5rem;
+    width: 100%;
+}
+
+.tier3PillsList {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding: 0.2rem 0.5rem;
+    max-width: 100%;
+    scrollbar-width: none;
+}
+
+.tier3PillsList::-webkit-scrollbar {
+    display: none;
+}
+
+.tier3Pill {
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--input-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    font-family: var(--font-main);
+    font-size: 0.76rem;
+    font-weight: 500;
+    line-height: 1.2;
+    padding: 0.38rem 0.85rem;
+    border-radius: 9999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+.tier3Pill:hover:not(.tier3PillActive) {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: color-mix(in oklab, var(--primary) 8%, var(--bg-card));
+}
+
+.tier3PillActive,
+.tier3PillActive:hover {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+    font-weight: 600;
 }
 
 .subCategoryPillsList {

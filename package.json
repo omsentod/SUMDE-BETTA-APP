@@ -11,6 +11,7 @@
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "node prisma/seed.js",
+    "db:seed-tasks": "node prisma/seed-tasks.js",
     "products:sync-sold": "node scratch/sync_sold_count.js",
     "images:optimize": "node scratch/optimize_existing_images.js"
   },

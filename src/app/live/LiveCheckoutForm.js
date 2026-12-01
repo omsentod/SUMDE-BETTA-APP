@@ -8,6 +8,7 @@ import SearchableSelect from '@/components/SearchableSelect';
 import CourierLogo from '@/components/CourierLogo';
 import PaymentMethodPicker from '@/components/PaymentMethodPicker';
 import { calcPaymentFee, isValidPaymentMethod } from '@/lib/paymentFee';
+import { getLiveItemImage, LIVE_ITEM_PLACEHOLDER_IMAGE } from '@/lib/tiktokLive';
 import styles from './live.module.css';
 
 const formatIDR = (v) =>
@@ -255,7 +256,12 @@ export default function LiveCheckoutForm({ basket, newItemsAlert, onCancel, onPa
           destinationPostal: postal,
           destinationCity: formData.city,
           destinationProvince: formData.province,
-          items: basket.items.map((i) => ({ productId: i.id, quantity: i.quantity })),
+          items: basket.items.map((i) => ({
+            productId: i.productId || i.id,
+            variantId: i.variantId || null,
+            selectedSize: i.selectedSize || null,
+            quantity: i.quantity,
+          })),
         }),
       });
       const data = await res.json();
@@ -499,7 +505,14 @@ export default function LiveCheckoutForm({ basket, newItemsAlert, onCancel, onPa
         <div className={styles.checkoutLiveRecapList}>
           {basket.items.map((it) => (
             <div key={it.id} className={styles.checkoutLiveItemChip}>
-              <img src={it.image || '/img/betta-1.png'} alt={it.name} className={styles.checkoutMiniThumb} />
+              <img
+                src={getLiveItemImage(it.image)}
+                alt={it.name}
+                className={styles.checkoutMiniThumb}
+                onError={(e) => {
+                  e.currentTarget.src = LIVE_ITEM_PLACEHOLDER_IMAGE;
+                }}
+              />
               <span className={styles.checkoutLiveItemName}>{it.name}</span>
               <span className={styles.checkoutLiveItemQty}>×{it.quantity}</span>
             </div>

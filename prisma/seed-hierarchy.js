@@ -173,8 +173,47 @@ async function main() {
     console.log(`  - SubCategory [${parentDept.name}]: ${record.name} (${record.id})`);
   }
 
-  // 3. Connect existing unassigned products to Ikan Hias -> Cupang (Betta)
+  // 3. Seed ProductCategory (Level 3: Sub-Kategori di bawah Jenis)
   const bettaSubCat = subCatMap['ikan-hias:cupang-betta'];
+  const productCategoriesData = [
+    { subCategoryKey: 'ikan-hias:cupang-betta', name: 'Plakat', slug: 'plakat', orderIndex: 0, description: 'Cupang ekor pendek kokoh, proporsional, dan lincah.' },
+    { subCategoryKey: 'ikan-hias:cupang-betta', name: 'Halfmoon', slug: 'halfmoon', orderIndex: 1, description: 'Cupang dengan bukaan ekor 180 derajat simetris seperti bulan sabit.' },
+    { subCategoryKey: 'ikan-hias:cupang-betta', name: 'Halfmoon Plakat (HMPK)', slug: 'halfmoon-plakat-hmpk', orderIndex: 2, description: 'Perpaduan body kokoh plakat dengan bukaan sirip 180 derajat.' },
+    { subCategoryKey: 'ikan-hias:cupang-betta', name: 'Crowntail', slug: 'crowntail', orderIndex: 3, description: 'Cupang serit dengan ujung sirip runcing menyerupai mahkota.' },
+    { subCategoryKey: 'ikan-hias:cupang-betta', name: 'Giant', slug: 'giant', orderIndex: 4, description: 'Cupang ukuran jumbo dengan tubuh tebal dan sirip lebar.' },
+    { subCategoryKey: 'ikan-hias:cupang-betta', name: 'Double Tail', slug: 'double-tail', orderIndex: 5, description: 'Cupang ekor ganda simetris dengan dorsal lebar.' },
+    { subCategoryKey: 'ikan-hias:cupang-betta', name: 'Dumbo Ear', slug: 'dumbo-ear', orderIndex: 6, description: 'Cupang dengan sirip pektoral besar menyerupai telinga gajah.' },
+  ];
+
+  const prodCatMap = {};
+  for (const pc of productCategoriesData) {
+    const parentSub = subCatMap[pc.subCategoryKey];
+    if (!parentSub) continue;
+    const record = await prisma.productCategory.upsert({
+      where: {
+        subCategoryId_slug: {
+          subCategoryId: parentSub.id,
+          slug: pc.slug,
+        },
+      },
+      update: {
+        name: pc.name,
+        orderIndex: pc.orderIndex,
+        description: pc.description,
+      },
+      create: {
+        subCategoryId: parentSub.id,
+        name: pc.name,
+        slug: pc.slug,
+        orderIndex: pc.orderIndex,
+        description: pc.description,
+      },
+    });
+    prodCatMap[`${pc.subCategoryKey}:${pc.slug}`] = record;
+    console.log(`    - ProductCategory [${parentSub.name}]: ${record.name} (${record.id})`);
+  }
+
+  // 4. Connect existing unassigned products to Ikan Hias -> Cupang (Betta)
   const ikanDept = deptMap['ikan-hias'];
 
   const updatedProducts = await prisma.product.updateMany({
@@ -191,6 +230,74 @@ async function main() {
   });
 
   console.log(`Assigned ${updatedProducts.count} existing products to Department [Ikan Hias] -> SubCategory [Cupang (Betta)]`);
+
+  // Backfill productCategoryId for existing products & farm rows matching known Betta forms
+  const allProdCats = await prisma.productCategory.findMany();
+  const findCatMatch = (subId, rawText) => {
+    const txt = String(rawText || '').trim().toLowerCase();
+    if (!txt) return null;
+    return (
+      allProdCats.find((c) => (!subId || c.subCategoryId === subId) && c.name.toLowerCase() === txt) ||
+      allProdCats.find((c) => (!subId || c.subCategoryId === subId) && (txt.includes(c.name.toLowerCase()) || c.name.toLowerCase().includes(txt))) ||
+      null
+    );
+  };
+
+  const unassignedProducts = await prisma.product.findMany({
+    where: { productCategoryId: null },
+    select: { id: true, subCategoryId: true, form: true, category: true },
+  });
+  for (const prod of unassignedProducts) {
+    const matched = findCatMatch(prod.subCategoryId, prod.form) || findCatMatch(prod.subCategoryId, prod.category);
+    if (matched) {
+      await prisma.product.update({
+        where: { id: prod.id },
+        data: { productCategoryId: matched.id },
+      });
+    }
+  }
+
+  const unassignedBreeding = await prisma.breedingProgram.findMany({
+    where: { productCategoryId: null },
+    select: { id: true, subCategoryId: true, formType: true },
+  });
+  for (const row of unassignedBreeding) {
+    const matched = findCatMatch(row.subCategoryId, row.formType);
+    if (matched) {
+      await prisma.breedingProgram.update({
+        where: { id: row.id },
+        data: { productCategoryId: matched.id },
+      });
+    }
+  }
+
+  const unassignedBatches = await prisma.fishPondBatch.findMany({
+    where: { productCategoryId: null },
+    select: { id: true, subCategoryId: true, formType: true },
+  });
+  for (const row of unassignedBatches) {
+    const matched = findCatMatch(row.subCategoryId, row.formType);
+    if (matched) {
+      await prisma.fishPondBatch.update({
+        where: { id: row.id },
+        data: { productCategoryId: matched.id },
+      });
+    }
+  }
+
+  const unassignedRacks = await prisma.fishRackGroup.findMany({
+    where: { productCategoryId: null },
+    select: { id: true, subCategoryId: true, formType: true },
+  });
+  for (const row of unassignedRacks) {
+    const matched = findCatMatch(row.subCategoryId, row.formType);
+    if (matched) {
+      await prisma.fishRackGroup.update({
+        where: { id: row.id },
+        data: { productCategoryId: matched.id },
+      });
+    }
+  }
 
   // 4. Seed sample equipment & feed products if not present
   const sampleEquipment = await prisma.product.findFirst({

@@ -4,6 +4,15 @@
   color: var(--text-main);
 }
 
+.tasksShell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg-dark);
+  color: var(--text-main);
+  position: relative;
+  overflow-x: hidden;
+}
+
 .adminBody {
   display: flex;
   align-items: flex-start;

@@ -233,7 +233,6 @@ function PackingPageInner() {
   const canAccess = canUser(currentUser, [
     'shipping:packing',
     'shipping:manage',
-    'orders:view',
   ]);
 
   useEffect(() => {

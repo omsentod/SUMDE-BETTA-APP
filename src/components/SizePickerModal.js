@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo, useRef, useSyncExternalStore } from 'reac
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { normalizeWholesaleTiers, getApplicableWholesaleTier, getEffectiveUnitPrice } from '@/lib/wholesale';
+import { getVariantUnitCount, resolveVariantsWithComputedBundles } from '@/lib/variants';
 import styles from './SizePickerModal.module.css';
 
 const emptySubscribe = () => () => {};
@@ -45,16 +46,18 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
     // Parse list varian produk secara aman
     const variants = useMemo(() => {
         if (!product) return [];
-        if (Array.isArray(product.variants) && product.variants.length > 0) return product.variants;
-        if (Array.isArray(product.sizes) && product.sizes.length > 0) {
-            return product.sizes.map((s) => ({
-                size: s.size,
-                stock: s.quantity,
-                price: null,
-                imageUrl: null,
-            }));
-        }
-        return [];
+        const rawList = Array.isArray(product.variants) && product.variants.length > 0
+            ? product.variants
+            : (Array.isArray(product.sizes) && product.sizes.length > 0
+                ? product.sizes.map((s) => ({
+                    size: s.size,
+                    stock: s.quantity,
+                    price: null,
+                    imageUrl: null,
+                    unitCount: 1,
+                }))
+                : []);
+        return resolveVariantsWithComputedBundles(rawList);
     }, [product]);
 
     // Inisialisasi varian aktif ke varian pertama yang punya stok
@@ -77,11 +80,14 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
     const isSoldOut = maxStock <= 0;
     const basePrice = selectedVariant?.price != null ? selectedVariant.price : product.price;
 
+    const activeUnitCount = getVariantUnitCount(selectedVariant);
+    const effectiveFishQty = quantity * activeUnitCount;
+
     const activeTierMatch = isWholesale && wholesaleTiers.length > 0
-        ? getApplicableWholesaleTier(product, quantity, selectedVariant)
+        ? getApplicableWholesaleTier(product, effectiveFishQty, selectedVariant)
         : null;
 
-    const effectiveUnitPrice = getEffectiveUnitPrice(product, selectedVariant, quantity);
+    const effectiveUnitPrice = getEffectiveUnitPrice(product, selectedVariant, effectiveFishQty);
     const totalPrice = effectiveUnitPrice * quantity;
     const totalBasePrice = basePrice * quantity;
     const hasDiscount = totalBasePrice > totalPrice;
@@ -224,7 +230,7 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
                                             <span className={styles.variantPriceTag}>{vPriceText}</span>
                                         )}
                                         <span className={styles.variantStockTag}>
-                                            {out ? 'Habis' : `Stok: ${stock}`}
+                                            {out ? 'Habis' : `Stok: ${stock}${getVariantUnitCount(v) > 1 ? ` • ${getVariantUnitCount(v)} ekor` : ''}`}
                                         </span>
                                     </button>
                                 );
@@ -252,9 +258,14 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
 
                         <div className={styles.wholesaleTiersGrid}>
                             {wholesaleTiers.map((tier, idx) => {
+                                const requiredVariantQty = Math.ceil(tier.minQty / activeUnitCount);
                                 const isTierActive = activeTierMatch?.minQty === tier.minQty;
-                                const isOutOfStock = maxStock < tier.minQty;
-                                const tierMatch = getApplicableWholesaleTier(product, tier.minQty, selectedVariant);
+                                const isOutOfStock = maxStock < requiredVariantQty;
+                                const tierMatch = getApplicableWholesaleTier(
+                                    product,
+                                    Math.max(tier.minQty, requiredVariantQty * activeUnitCount),
+                                    selectedVariant
+                                );
                                 const tierDisplayPrice = tierMatch ? tierMatch.unitPrice : tier.price;
                                 const savings = tierMatch ? tierMatch.discountPerItem : Math.max(0, basePrice - tier.price);
 
@@ -264,7 +275,7 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
                                         type="button"
                                         disabled={isOutOfStock}
                                         onClick={() => {
-                                            setQuantity(tier.minQty);
+                                            setQuantity(requiredVariantQty);
                                         }}
                                         className={[
                                             styles.tierCard,
@@ -274,7 +285,9 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
                                         title={isOutOfStock ? 'Stok tidak mencukupi untuk tier ini' : `Pilih partai ${tier.minQty}+ ekor`}
                                     >
                                         <span className={styles.tierCardLevel}>Level {idx + 1}</span>
-                                        <span className={styles.tierCardQty}>{tier.minQty}+ Ekor</span>
+                                        <span className={styles.tierCardQty}>
+                                            {tier.minQty}+ Ekor{activeUnitCount > 1 ? ` (${requiredVariantQty}+ unit)` : ''}
+                                        </span>
                                         <span className={styles.tierCardPrice}>
                                             Rp {tierDisplayPrice.toLocaleString('id-ID')}
                                         </span>
@@ -296,7 +309,7 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
                         <span className={styles.quantityTitle}>Jumlah Pesanan</span>
                         <span className={styles.quantitySubtitle}>
                             {selectedVariant
-                                ? `Stok ${selectedVariant.size}: ${maxStock} ekor`
+                                ? `Stok ${selectedVariant.size}: ${maxStock}${activeUnitCount > 1 ? ` (${activeUnitCount} ekor/unit)` : ' ekor'}`
                                 : `Tersedia: ${maxStock} ekor`}
                         </span>
                     </div>
@@ -360,10 +373,12 @@ export default function SizePickerModal({ product, action, onClose, onCommit }) 
 
                 {/* Footer & CTA Button */}
                 <div className={styles.footerArea}>
-                    {quantity > 1 && (
+                    {(quantity > 1 || activeUnitCount > 1) && (
                         <div className={styles.subtotalRow}>
                             <span className={styles.subtotalLabel}>
-                                Subtotal ({quantity} ekor):
+                                {activeUnitCount > 1
+                                    ? `Subtotal (${quantity} unit • ${effectiveFishQty} ekor):`
+                                    : `Subtotal (${quantity} ekor):`}
                             </span>
                             <span className={styles.subtotalPrice}>{formattedAccumulatedTotal}</span>
                         </div>

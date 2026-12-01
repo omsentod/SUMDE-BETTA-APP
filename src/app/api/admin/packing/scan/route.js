@@ -2,18 +2,20 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requirePermission } from '@/lib/permissions';
 import { notifyAllAdmins } from '@/lib/notification';
+import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 
 export async function POST(request) {
   try {
     const user = await requirePermission(request, [
       'shipping:packing',
       'shipping:manage',
-      'orders:view',
     ]);
 
     const body = await request.json().catch(() => ({}));
     const action = String(body.action || 'pack').toLowerCase(); // 'bag' | 'pack' | 'undo'
     const staffName = user?.name || user?.email || 'Tim Packing';
+    const syncTasks = (trigger) =>
+      syncOrderOperationalTasksSafe(prisma, { trigger, actorUserId: user?.id || null });
 
     // Dukungan aksi bulk bungkus ikan sampel (gabungan beberapa pesanan sejenis)
     if (action === 'bag' && Array.isArray(body.orderIds) && body.orderIds.length > 0) {
@@ -34,6 +36,8 @@ export async function POST(request) {
             baggedBy: staffName,
           },
         });
+
+        await syncTasks('bag');
 
         return NextResponse.json({
           success: true,
@@ -66,6 +70,8 @@ export async function POST(request) {
             packedBy: staffName,
           },
         });
+
+        await syncTasks('pack');
 
         notifyAllAdmins({
           type: 'order.ready_for_pickup',
@@ -107,6 +113,8 @@ export async function POST(request) {
             },
           });
 
+          await syncTasks('undo');
+
           return NextResponse.json({
             success: true,
             action: 'undo',
@@ -130,6 +138,8 @@ export async function POST(request) {
             },
           });
 
+          await syncTasks('undo');
+
           return NextResponse.json({
             success: true,
             action: 'undo',
@@ -151,6 +161,8 @@ export async function POST(request) {
               packingStatus: 'READY_FOR_PICKUP',
             },
           });
+
+          await syncTasks('undo');
 
           return NextResponse.json({
             success: true,
@@ -190,6 +202,8 @@ export async function POST(request) {
             data: { status: 'PROCESSING', packingStatus: 'READY_FOR_PICKUP' },
           });
         }
+
+        await syncTasks('undo');
 
         return NextResponse.json({
           success: true,
@@ -328,6 +342,8 @@ export async function POST(request) {
         },
       });
 
+      await syncTasks('undo');
+
       return NextResponse.json({
         success: true,
         action: 'undo',
@@ -399,6 +415,8 @@ export async function POST(request) {
         },
       });
 
+      await syncTasks('bag');
+
       return NextResponse.json({
         success: true,
         action: 'bag',
@@ -467,6 +485,8 @@ export async function POST(request) {
         },
       },
     });
+
+    await syncTasks('pack');
 
     notifyAllAdmins({
       type: 'order.ready_for_pickup',

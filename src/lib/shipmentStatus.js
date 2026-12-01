@@ -11,6 +11,7 @@
 import prisma from '@/lib/prisma';
 import { createNotification, notifyAllAdmins } from '@/lib/notification';
 import { sendMail, orderShippedEmailTemplate } from '@/lib/email';
+import { applyOrderStockDeltaTx } from '@/lib/variantStock';
 
 // Ordered rank so we can refuse backward state transitions from replayed or
 // out-of-order events (and from a cron that re-reads an already-final order).
@@ -54,50 +55,7 @@ export function mapBiteshipStatus(bs) {
 // Restore stock (and clear isSold) when a shipped order is cancelled by the
 // courier. Mirror image of the DOKU webhook's decrementStockForOrder.
 async function restockOrder(tx, order) {
-  for (const item of order.items) {
-    if (!item.productId) continue; // Custom TikTok Live item tidak terhubung ke stok katalog web
-    let variant = null;
-    if (item.variantId) {
-      variant = await tx.productVariant.findUnique({ where: { id: item.variantId } });
-    } else if (item.selectedSize) {
-      variant = await tx.productVariant.findFirst({
-        where: { productId: item.productId, size: item.selectedSize },
-      });
-    }
-
-    if (variant) {
-      await tx.productVariant.update({
-        where: { id: variant.id },
-        data: { stock: { increment: item.quantity } },
-      });
-      const variants = await tx.productVariant.findMany({
-        where: { productId: item.productId },
-      });
-      const newTotalQty = variants.reduce((sum, v) => sum + Math.max(0, v.stock), 0);
-      const decrementAmount = Math.min(item.product?.soldCount || 0, item.quantity);
-      await tx.product.update({
-        where: { id: item.productId },
-        data: {
-          quantity: newTotalQty,
-          isSold: newTotalQty === 0,
-          soldCount: decrementAmount > 0 ? { decrement: decrementAmount } : undefined,
-        },
-      });
-    } else {
-      const product = item.product || await tx.product.findUnique({ where: { id: item.productId } });
-      if (!product) continue;
-      const newTotalQty = product.quantity + item.quantity;
-      const decrementAmount = Math.min(product.soldCount || 0, item.quantity);
-      await tx.product.update({
-        where: { id: product.id },
-        data: {
-          quantity: newTotalQty,
-          isSold: newTotalQty === 0,
-          soldCount: decrementAmount > 0 ? { decrement: decrementAmount } : undefined,
-        },
-      });
-    }
-  }
+  await applyOrderStockDeltaTx(tx, order, 'restock');
 }
 
 // Fan out "pesanan dikirim" notifications (customer bell + email with AWB,

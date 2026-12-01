@@ -2,24 +2,31 @@
 
 import { useState, useEffect, useMemo, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/context/AuthContext';
 import { useProducts } from '@/context/ProductContext';
 import ManageableSelect from '@/components/admin/ManageableSelect';
 import AdminConfirmModal, { useConfirmModal } from '@/components/admin/AdminConfirmModal';
 import BulkProductModal from '@/components/admin/BulkProductModal';
-import ManageHierarchyModal from '@/components/admin/ManageHierarchyModal';
 import { useToast } from '@/context/ToastContext';
 import { canUser, getFirstAccessibleAdminRoute } from '@/lib/permission-utils';
 import { parseYouTubeId } from '@/lib/productImages';
 import AdminCheckbox from '@/components/admin/AdminCheckbox';
 import styles from '../dashboard/adminDashboard.module.css';
 
-const DEFAULT_CATEGORIES = ['Plakat', 'Halfmoon', 'Crowntail', 'Giant', 'Double Tail', 'Dumbo Ear'];
 const DEFAULT_GRADES = ['COMP', 'COMPETITION', 'A', 'B', 'C'];
 
 import { normalizeWholesaleTiers } from '@/lib/wholesale';
 import { compressImages } from '@/lib/clientImageCompressor';
+import {
+  computeProductTotalStock,
+  getVariantUnitCount,
+  isBundleVariant,
+  parseBundleItems,
+  resolveVariantsWithComputedBundles,
+} from '@/lib/variants';
+import VariantEditor from './VariantEditor';
 
 const emptyProductForm = () => ({
   name: '',
@@ -43,6 +50,7 @@ const emptyProductForm = () => ({
   soldCount: 0,
   departmentId: '',
   subCategoryId: '',
+  productCategoryId: '',
   brand: '',
   weight: 1000,
   isWholesale: false,
@@ -90,14 +98,14 @@ function AdminProductsInner() {
   const canDelete = canUser(currentUser, 'products:delete');
   const canImport = canUser(currentUser, 'products:import');
 
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [grades, setGrades] = useState(DEFAULT_GRADES);
 
-  // 3-Tier Hierarchy State
+  // 3-Tier Hierarchy State (Departemen -> Jenis/Kategori -> Sub-Kategori)
   const [departments, setDepartments] = useState([]);
   const [selectedDeptId, setSelectedDeptId] = useState('all');
   const [selectedSubCatId, setSelectedSubCatId] = useState('all');
-  const [isHierarchyModalOpen, setIsHierarchyModalOpen] = useState(false);
+  const [selectedProdCatId, setSelectedProdCatId] = useState('all');
+  const [originMap, setOriginMap] = useState({});
 
   const loadDepartments = async () => {
     try {
@@ -116,6 +124,34 @@ function AdminProductsInner() {
     loadDepartments();
   }, []);
 
+  const originRefreshKey = `${products.length}:${products.reduce((s, p) => s + (p.quantity || 0), 0)}`;
+
+  useEffect(() => {
+    if (!canView) return undefined;
+    let cancelled = false;
+    async function loadProductOrigins() {
+      try {
+        const res = await fetch('/api/products?archived=true&includeOrigins=true', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const list = await res.json();
+        if (!Array.isArray(list) || cancelled) return;
+        const map = {};
+        for (const p of list) {
+          if (Array.isArray(p.stockInjections) && p.stockInjections.length > 0) {
+            map[p.id] = p.stockInjections;
+          }
+        }
+        setOriginMap(map);
+      } catch {
+        // Best-effort provenance load
+      }
+    }
+    loadProductOrigins();
+    return () => {
+      cancelled = true;
+    };
+  }, [canView, originRefreshKey]);
+
   // Mode pemilihan (Selection Mode): checkbox tersembunyi sampai tombol 'Pilih' diklik
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -133,7 +169,7 @@ function AdminProductsInner() {
   const hasVariants = Array.isArray(form.variants) && form.variants.length > 0;
   const totalVariantStock = useMemo(() => {
     if (!hasVariants) return 0;
-    return form.variants.reduce((sum, v) => sum + (parseInt(v.stock) || 0), 0);
+    return computeProductTotalStock(form.variants);
   }, [hasVariants, form.variants]);
 
   const [isUploading, setIsUploading] = useState(false);
@@ -157,15 +193,7 @@ function AdminProductsInner() {
 
   useEffect(() => {
     if (products.length > 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive from products
-      setCategories((prev) => {
-        const s = new Set(prev);
-        products.forEach((p) => {
-          if (p.form) s.add(p.form.trim());
-          if (p.category) s.add(p.category.trim());
-        });
-        return Array.from(s);
-      });
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- derive grades from products
       setGrades((prev) => {
         const s = new Set(prev);
         products.forEach((p) => { if (p.statsForm) s.add(p.statsForm.trim()); });
@@ -175,6 +203,35 @@ function AdminProductsInner() {
   }, [products]);
 
   const activeDept = departments.find((d) => d.id === selectedDeptId);
+  const activeSubCat = activeDept?.subCategories?.find((s) => s.id === selectedSubCatId) || null;
+
+  const filterTier3Options = useMemo(() => {
+    const map = new Map();
+    const pushName = (name) => {
+      const trimmed = (name || '').trim();
+      if (!trimmed || trimmed === 'Standard' || trimmed === '-') return;
+      if (!map.has(trimmed.toLowerCase())) map.set(trimmed.toLowerCase(), trimmed);
+    };
+
+    if (activeSubCat) {
+      (activeSubCat.categories || []).forEach((c) => pushName(c.name));
+    } else if (activeDept) {
+      (activeDept.subCategories || []).forEach((s) => (s.categories || []).forEach((c) => pushName(c.name)));
+    } else {
+      departments.forEach((d) =>
+        (d.subCategories || []).forEach((s) => (s.categories || []).forEach((c) => pushName(c.name)))
+      );
+    }
+
+    products.forEach((p) => {
+      if (p.isArchived) return;
+      if (selectedDeptId !== 'all' && p.departmentId && p.departmentId !== selectedDeptId) return;
+      if (selectedSubCatId !== 'all' && p.subCategoryId !== selectedSubCatId) return;
+      pushName(p.productCategory?.name || p.form);
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }, [departments, activeDept, activeSubCat, products, selectedDeptId, selectedSubCatId]);
 
   const deptCounts = useMemo(() => {
     const counts = { all: 0 };
@@ -202,9 +259,20 @@ function AdminProductsInner() {
         }
       }
 
-      // Filter Tingkat 2 (Sub-Kategori)
+      // Filter Tingkat 2 (Jenis / Kategori)
       if (selectedSubCatId !== 'all') {
-        if (p.subCategoryId && p.subCategoryId !== selectedSubCatId) return false;
+        if (p.subCategoryId !== selectedSubCatId) return false;
+      }
+
+      // Filter Tingkat 3 (Sub-Kategori Chips)
+      if (selectedProdCatId !== 'all') {
+        const targetCatObj = activeSubCat?.categories?.find((c) => c.id === selectedProdCatId);
+        const matchesId = p.productCategoryId === selectedProdCatId;
+        const matchesText =
+          targetCatObj &&
+          ((p.form || '').trim().toLowerCase() === targetCatObj.name.toLowerCase() ||
+            (p.category || '').trim().toLowerCase() === targetCatObj.name.toLowerCase());
+        if (!matchesId && !matchesText) return false;
       }
 
       const q = search.toLowerCase();
@@ -212,9 +280,11 @@ function AdminProductsInner() {
         p.name.toLowerCase().includes(q) ||
         (p.form && p.form.toLowerCase().includes(q)) ||
         (p.brand && p.brand.toLowerCase().includes(q)) ||
-        (p.category && p.category.toLowerCase().includes(q));
+        (p.category && p.category.toLowerCase().includes(q)) ||
+        (p.subCategory?.name && p.subCategory.name.toLowerCase().includes(q)) ||
+        (p.productCategory?.name && p.productCategory.name.toLowerCase().includes(q));
 
-      const pForm = (p.form || '').trim().toLowerCase();
+      const pForm = (p.productCategory?.name || p.form || '').trim().toLowerCase();
       const pCat = (p.category || '').trim().toLowerCase();
       const targetCat = categoryFilter.trim().toLowerCase();
       const matchCategory = categoryFilter === 'All' || pForm === targetCat || pCat === targetCat;
@@ -226,7 +296,7 @@ function AdminProductsInner() {
 
       return matchSearch && matchCategory && matchStock;
     });
-  }, [products, search, categoryFilter, stockFilter, selectedDeptId, selectedSubCatId, activeDept]);
+  }, [products, search, categoryFilter, stockFilter, selectedDeptId, selectedSubCatId, selectedProdCatId, activeDept, activeSubCat]);
 
   // Upload satu ATAU banyak foto sekaligus, lalu tambahkan ke akhir galeri
   // Helper konversi item ke format media { id, type, url, thumbnail, ytId }
@@ -390,11 +460,16 @@ function AdminProductsInner() {
 
   const openAdd = () => {
     const defaultDept = (selectedDeptId !== 'all' ? departments.find((d) => d.id === selectedDeptId) : null) || departments[0] || null;
-    const defaultSub = defaultDept?.subCategories?.[0] || null;
+    const defaultSub = (selectedSubCatId !== 'all' ? defaultDept?.subCategories?.find((s) => s.id === selectedSubCatId) : null) || defaultDept?.subCategories?.[0] || null;
+    const defaultCat = (selectedProdCatId !== 'all' ? defaultSub?.categories?.find((c) => c.id === selectedProdCatId) : null) || defaultSub?.categories?.[0] || null;
+    const initialCatName = defaultCat?.name || (defaultDept?.isLiveFish ? 'Plakat' : defaultSub?.name || 'Standard');
     setForm({
       ...emptyProductForm(),
       departmentId: defaultDept?.id || '',
       subCategoryId: defaultSub?.id || '',
+      productCategoryId: defaultCat?.id || '',
+      category: initialCatName,
+      form: initialCatName,
     });
     setIsAddOpen(true);
   };
@@ -437,13 +512,17 @@ function AdminProductsInner() {
     const videoItem = mediaItems.find((m) => m.type === 'video');
 
     const parsedVariants = (Array.isArray(product.variants) && product.variants.length > 0)
-      ? product.variants.map((v) => ({
-          id: v.id,
-          size: v.size,
-          stock: v.stock,
-          price: v.price ?? '',
-          imageUrl: v.imageUrl ?? '',
-        }))
+      ? resolveVariantsWithComputedBundles(
+          product.variants.map((v) => ({
+            id: v.id,
+            size: v.size,
+            stock: v.stock,
+            price: v.price ?? '',
+            imageUrl: v.imageUrl ?? '',
+            unitCount: getVariantUnitCount(v),
+            bundleItems: parseBundleItems(v.bundleItems),
+          }))
+        )
       : (() => {
           try {
             if (product.sizes) {
@@ -454,6 +533,8 @@ function AdminProductsInner() {
                   stock: parseInt(item.quantity) || 0,
                   price: '',
                   imageUrl: '',
+                  unitCount: 1,
+                  bundleItems: null,
                 }));
               }
             }
@@ -462,7 +543,7 @@ function AdminProductsInner() {
         })();
 
     const initialQuantity = parsedVariants.length > 0
-      ? parsedVariants.reduce((sum, v) => sum + (parseInt(v.stock) || 0), 0)
+      ? computeProductTotalStock(parsedVariants)
       : (product.quantity ?? 1);
 
     let initialTiers = [];
@@ -496,11 +577,22 @@ function AdminProductsInner() {
       initialTiers = defaultMins.map((m) => ({ minQty: m, price: '', discount: '', variantDiscounts: {} }));
     }
 
+    const matchedDept = departments.find((d) => d.id === product.departmentId);
+    const matchedSub = matchedDept?.subCategories?.find((s) => s.id === product.subCategoryId);
+    const matchedCat =
+      matchedSub?.categories?.find((c) => c.id === product.productCategoryId) ||
+      matchedSub?.categories?.find(
+        (c) =>
+          c.name.toLowerCase() === String(product.form || '').trim().toLowerCase() ||
+          c.name.toLowerCase() === String(product.category || '').trim().toLowerCase()
+      ) ||
+      null;
+
     setForm({
       name: product.name,
       price: product.price,
-      category: product.category,
-      form: product.form,
+      category: matchedCat?.name || product.category,
+      form: matchedCat?.name || product.form,
       coloration: product.coloration,
       description: product.description,
       image: firstImage?.url || product.image,
@@ -518,6 +610,7 @@ function AdminProductsInner() {
       soldCount: product.soldCount ?? 0,
       departmentId: product.departmentId || '',
       subCategoryId: product.subCategoryId || '',
+      productCategoryId: product.productCategoryId || matchedCat?.id || '',
       brand: product.brand || '',
       weight: product.weight || 1000,
       isWholesale: Boolean(product.isWholesale),
@@ -872,6 +965,7 @@ function AdminProductsInner() {
               onClick={() => {
                 setSelectedDeptId('all');
                 setSelectedSubCatId('all');
+                setSelectedProdCatId('all');
               }}
             >
               <Image src="/img/tab-dept-all.svg" width={15} height={15} unoptimized alt="" className={styles.deptTabIcon} />
@@ -890,6 +984,7 @@ function AdminProductsInner() {
                   onClick={() => {
                     setSelectedDeptId(dept.id);
                     setSelectedSubCatId('all');
+                    setSelectedProdCatId('all');
                   }}
                 >
                   <Image src={iconSrc} width={15} height={15} unoptimized alt="" className={styles.deptTabIcon} />
@@ -899,28 +994,18 @@ function AdminProductsInner() {
               );
             })}
           </div>
-
-          <button
-            type="button"
-            className={styles.manageDeptBtn}
-            onClick={() => setIsHierarchyModalOpen(true)}
-            title="Atur Tingkat 1 (Departemen) dan Tingkat 2 (Sub-Kategori)"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-            </svg>
-            Kelola Departemen &amp; Kategori
-          </button>
         </div>
 
-        {/* Tingkat 2: Sub-Kategori Filter Chips (ketika departemen spesifik dipilih) */}
+        {/* Tingkat 2: Jenis / Kategori Filter Chips (ketika departemen spesifik dipilih) */}
         {activeDept && activeDept.subCategories && activeDept.subCategories.length > 0 && (
           <div className={styles.subCatChipsBar}>
             <button
               type="button"
               className={`${styles.subCatChip} ${selectedSubCatId === 'all' ? styles.subCatChipActive : ''}`}
-              onClick={() => setSelectedSubCatId('all')}
+              onClick={() => {
+                setSelectedSubCatId('all');
+                setSelectedProdCatId('all');
+              }}
             >
               <Image src="/img/tab-dept-all.svg" width={14} height={14} unoptimized alt="" className={styles.subCatChipIcon} />
               Semua {activeDept.name}
@@ -934,11 +1019,42 @@ function AdminProductsInner() {
                   key={sub.id}
                   type="button"
                   className={`${styles.subCatChip} ${isActive ? styles.subCatChipActive : ''}`}
-                  onClick={() => setSelectedSubCatId(sub.id)}
+                  onClick={() => {
+                    setSelectedSubCatId(sub.id);
+                    setSelectedProdCatId('all');
+                  }}
                 >
                   {subIcon && <Image src={subIcon} width={14} height={14} unoptimized alt="" className={styles.subCatChipIcon} />}
                   {sub.name}
                   <span className={styles.subCatChipBadge}>({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Tingkat 3: Sub-Kategori Filter Chips (ketika jenis spesifik yang punya sub-kategori dipilih) */}
+        {activeSubCat && activeSubCat.categories && activeSubCat.categories.length > 0 && (
+          <div className={styles.subCatChipsBar}>
+            <button
+              type="button"
+              className={`${styles.subCatChip} ${selectedProdCatId === 'all' ? styles.subCatChipActive : ''}`}
+              onClick={() => setSelectedProdCatId('all')}
+            >
+              Semua {activeSubCat.name}
+            </button>
+            {activeSubCat.categories.map((cat) => {
+              const isActive = selectedProdCatId === cat.id;
+              const count = cat._count?.products || 0;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className={`${styles.subCatChip} ${isActive ? styles.subCatChipActive : ''}`}
+                  onClick={() => setSelectedProdCatId(cat.id)}
+                >
+                  {cat.name}
+                  {count > 0 && <span className={styles.subCatChipBadge}>({count})</span>}
                 </button>
               );
             })}
@@ -953,7 +1069,7 @@ function AdminProductsInner() {
             </svg>
             <input
               type="text"
-              placeholder="Cari nama produk atau jenis form..."
+              placeholder="Cari nama produk, jenis, atau sub-kategori..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className={styles.searchInput}
@@ -961,8 +1077,8 @@ function AdminProductsInner() {
           </div>
           <div className={styles.filterGroup}>
             <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className={styles.selectInput}>
-              <option value="All">Semua Kategori</option>
-              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value="All">Semua Sub-Kategori</option>
+              {filterTier3Options.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
             <select value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} className={styles.selectInput}>
               <option value="All">Semua Status Stok</option>
@@ -1162,7 +1278,10 @@ function AdminProductsInner() {
                     <td className={styles.hideOnMobile}>
                       {product.department?.isLiveFish === false ? (
                         <div>
-                          <div style={{ fontWeight: 500 }}>{product.subCategory?.name || product.category || 'Peralatan'}</div>
+                          <div style={{ fontWeight: 500 }}>
+                            {product.subCategory?.name || product.category || 'Peralatan'}
+                            {product.productCategory?.name ? ` • ${product.productCategory.name}` : ''}
+                          </div>
                           {product.brand && (
                             <div style={{ fontSize: '0.75rem', color: 'var(--primary)', marginTop: '0.15rem' }}>
                               Merk: {product.brand}
@@ -1171,7 +1290,10 @@ function AdminProductsInner() {
                         </div>
                       ) : (
                         <div>
-                          <div>{product.form}</div>
+                          <div>
+                            {product.subCategory?.name ? `${product.subCategory.name} • ` : ''}
+                            {product.productCategory?.name || product.form}
+                          </div>
                           {product.coloration && product.coloration !== 'Standard' && (
                             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{product.coloration}</div>
                           )}
@@ -1179,7 +1301,16 @@ function AdminProductsInner() {
                       )}
                       {(() => {
                         const vList = (Array.isArray(product.variants) && product.variants.length > 0)
-                          ? product.variants.map((v) => `${v.size} (${v.stock}${v.price ? ' • ' + formatCurrency(v.price) : ''})`)
+                          ? product.variants.map((v) => {
+                              const unit = getVariantUnitCount(v);
+                              const bundle = isBundleVariant(v);
+                              const extra = [
+                                bundle ? 'Paket' : null,
+                                unit > 1 ? `${unit} ekor` : null,
+                                v.price ? formatCurrency(v.price) : null,
+                              ].filter(Boolean);
+                              return `${v.size} (${v.stock}${extra.length > 0 ? ' • ' + extra.join(' • ') : ''})`;
+                            })
                           : (() => {
                               try {
                                 const s = typeof product.sizes === 'string' ? JSON.parse(product.sizes) : product.sizes;
@@ -1207,6 +1338,22 @@ function AdminProductsInner() {
                         </span>
                       ) : (
                         <span className={`${styles.badge} ${styles.badgeMuted}`}>Habis</span>
+                      )}
+                      {Array.isArray(originMap[product.id]) && originMap[product.id].length > 0 && (
+                        <div className={styles.originTraceList}>
+                          {originMap[product.id].slice(0, 2).map((inj) => (
+                            <span key={inj.id} className={styles.originTracePill}>
+                              +{inj.quantityInjected} Rak {inj.rackCode}
+                              {inj.sourcePondCode ? ` (${inj.sourcePondCode})` : ''}
+                              {inj.variantSize ? ` • ${inj.variantSize}` : ''}
+                            </span>
+                          ))}
+                          {originMap[product.id].length > 2 && (
+                            <span className={styles.originTraceMeta}>
+                              +{originMap[product.id].length - 2} asal lainnya
+                            </span>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td>
@@ -1289,137 +1436,193 @@ function AdminProductsInner() {
                   />
                 </div>
 
-                {/* Tingkat 1 (Departemen) & Tingkat 2 (Sub-Kategori) */}
-                <div className={styles.formGridTwo}>
-                  <div className={styles.formField}>
-                    <label className={styles.fieldLabel}>Tingkat 1: Departemen Utama</label>
-                    <select
-                      className={styles.fieldInput}
-                      value={form.departmentId || ''}
-                      onChange={(e) => {
-                        const dId = e.target.value;
-                        const d = departments.find((x) => x.id === dId);
-                        const firstSub = d?.subCategories?.[0]?.id || '';
-                        setForm({
-                          ...form,
-                          departmentId: dId,
-                          subCategoryId: firstSub,
-                          category: d?.isLiveFish ? form.category : (d?.subCategories?.[0]?.name || 'Peralatan'),
-                        });
-                      }}
-                      required
-                    >
-                      <option value="" disabled>-- Pilih Departemen --</option>
-                      {departments.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name} ({d.isLiveFish ? 'Ikan Hidup' : 'Barang Kering / Alat'})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                {/* Tingkat 1 (Departemen), Tingkat 2 (Jenis / Kategori), & Tingkat 3 (Sub-Kategori) */}
+                {(() => {
+                  const modalDept = departments.find((d) => d.id === form.departmentId) || departments[0] || null;
+                  const modalSub = modalDept?.subCategories?.find((s) => s.id === form.subCategoryId) || null;
+                  const modalCats = modalSub?.categories || [];
+                  const isLive = modalDept?.isLiveFish !== false;
 
-                  <div className={styles.formField}>
-                    <label className={styles.fieldLabel}>Tingkat 2: Jenis / Sub-Kategori</label>
-                    <select
-                      className={styles.fieldInput}
-                      value={form.subCategoryId || ''}
-                      onChange={(e) => {
-                        const sId = e.target.value;
-                        const currentDept = departments.find((d) => d.id === form.departmentId) || departments[0];
-                        const s = currentDept?.subCategories?.find((x) => x.id === sId);
-                        setForm({
-                          ...form,
-                          subCategoryId: sId,
-                          category: s?.name || form.category,
-                        });
-                      }}
-                      required
-                    >
-                      <option value="" disabled>-- Pilih Sub-Kategori --</option>
-                      {(departments.find((d) => d.id === form.departmentId) || departments[0])?.subCategories?.map((sub) => (
-                        <option key={sub.id} value={sub.id}>
-                          {sub.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                  return (
+                    <>
+                      <div className={styles.formGridTwo}>
+                        <div className={styles.formField}>
+                          <label className={styles.fieldLabel}>Tingkat 1: Departemen Utama</label>
+                          <select
+                            className={styles.fieldInput}
+                            value={form.departmentId || ''}
+                            onChange={(e) => {
+                              const dId = e.target.value;
+                              const d = departments.find((x) => x.id === dId);
+                              const firstSub = d?.subCategories?.[0] || null;
+                              const firstCat = firstSub?.categories?.[0] || null;
+                              const nextCatName = firstCat?.name || (d?.isLiveFish ? 'Plakat' : firstSub?.name || 'Peralatan');
+                              setForm({
+                                ...form,
+                                departmentId: dId,
+                                subCategoryId: firstSub?.id || '',
+                                productCategoryId: firstCat?.id || '',
+                                category: nextCatName,
+                                form: nextCatName,
+                              });
+                            }}
+                            required
+                          >
+                            <option value="" disabled>-- Pilih Departemen --</option>
+                            {departments.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.name} ({d.isLiveFish ? 'Ikan Hidup' : 'Barang Kering / Alat'})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                {/* Spesifikasi Khusus: Ikan Hidup vs Barang Kering */}
-                {(departments.find((d) => d.id === form.departmentId)?.isLiveFish !== false) ? (
-                  <>
-                    <div className={styles.formGridTwo}>
-                      <div className={styles.formField}>
-                        <ManageableSelect
-                          label="Kategori Form"
-                          value={form.category}
-                          onChange={(val) => setForm({ ...form, category: val, form: val })}
-                          options={categories}
-                          setOptions={setCategories}
-                        />
+                        <div className={styles.formField}>
+                          <label className={styles.fieldLabel}>Tingkat 2: Jenis / Kategori</label>
+                          <select
+                            className={styles.fieldInput}
+                            value={form.subCategoryId || ''}
+                            onChange={(e) => {
+                              const sId = e.target.value;
+                              const s = modalDept?.subCategories?.find((x) => x.id === sId);
+                              const firstCat = s?.categories?.[0] || null;
+                              const nextCatName = firstCat?.name || (isLive ? form.form : s?.name || form.category);
+                              setForm({
+                                ...form,
+                                subCategoryId: sId,
+                                productCategoryId: firstCat?.id || '',
+                                category: nextCatName,
+                                form: nextCatName,
+                              });
+                            }}
+                            required
+                          >
+                            <option value="" disabled>-- Pilih Jenis / Kategori --</option>
+                            {modalDept?.subCategories?.map((sub) => (
+                              <option key={sub.id} value={sub.id}>
+                                {sub.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
-                      <div className={styles.formField}>
-                        <label className={styles.fieldLabel}>Corak Warna (Coloration)</label>
-                        <input
-                          type="text"
-                          className={styles.fieldInput}
-                          placeholder="Contoh: Multicolor, Nemo Candy"
-                          value={form.coloration}
-                          onChange={(e) => setForm({ ...form, coloration: e.target.value })}
-                          required
-                        />
-                      </div>
-                    </div>
 
-                    <div className={styles.formGridTwo}>
-                      <div className={styles.formField}>
-                        <ManageableSelect
-                          label="Grade Bentuk"
-                          value={form.statsForm}
-                          onChange={(val) => setForm({ ...form, statsForm: val })}
-                          options={grades}
-                          setOptions={setGrades}
-                        />
-                      </div>
-                      <div className={styles.formField}>
-                        <label className={styles.fieldLabel}>Umur (Age)</label>
-                        <input
-                          type="text"
-                          className={styles.fieldInput}
-                          placeholder="Contoh: 4 Month, 5 Bulan"
-                          value={form.age}
-                          onChange={(e) => setForm({ ...form, age: e.target.value })}
-                          required
-                        />
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className={styles.formGridTwo}>
-                    <div className={styles.formField}>
-                      <label className={styles.fieldLabel}>Merk / Brand Produk</label>
-                      <input
-                        type="text"
-                        className={styles.fieldInput}
-                        placeholder="Contoh: Sumde Aquatics, Sobo, Hikari"
-                        value={form.brand || ''}
-                        onChange={(e) => setForm({ ...form, brand: e.target.value })}
-                      />
-                    </div>
-                    <div className={styles.formField}>
-                      <label className={styles.fieldLabel}>Berat Pengiriman (Gram)</label>
-                      <input
-                        type="number"
-                        min="50"
-                        className={styles.fieldInput}
-                        placeholder="Contoh: 500 (untuk kalkulasi ongkir kurir)"
-                        value={form.weight || 1000}
-                        onChange={(e) => setForm({ ...form, weight: Math.max(50, parseInt(e.target.value) || 1000) })}
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
+                      {(modalCats.length > 0 || isLive) && (
+                        <div className={styles.formGridTwo}>
+                          <div className={styles.formField}>
+                            <label className={styles.fieldLabel}>
+                              Tingkat 3: Sub-Kategori {isLive ? '(Form / Tipe)' : '(Opsional)'}
+                            </label>
+                            {modalCats.length > 0 ? (
+                              <select
+                                className={styles.fieldInput}
+                                value={form.productCategoryId || ''}
+                                onChange={(e) => {
+                                  const cId = e.target.value;
+                                  const cat = modalCats.find((c) => c.id === cId);
+                                  setForm({
+                                    ...form,
+                                    productCategoryId: cId,
+                                    category: cat?.name || form.category,
+                                    form: cat?.name || form.form,
+                                  });
+                                }}
+                                required={isLive}
+                              >
+                                <option value="">{isLive ? '-- Pilih Sub-Kategori --' : '-- Tanpa Sub-Kategori --'}</option>
+                                {modalCats.map((cat) => (
+                                  <option key={cat.id} value={cat.id}>
+                                    {cat.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                className={styles.fieldInput}
+                                placeholder="Cth: Plakat, Halfmoon (atau tambah di menu Departemen & Kategori)"
+                                value={form.form || ''}
+                                onChange={(e) => setForm({ ...form, form: e.target.value, category: e.target.value, productCategoryId: '' })}
+                                required={isLive}
+                              />
+                            )}
+                          </div>
+
+                          {isLive ? (
+                            <div className={styles.formField}>
+                              <label className={styles.fieldLabel}>Corak Warna (Coloration)</label>
+                              <input
+                                type="text"
+                                className={styles.fieldInput}
+                                placeholder="Contoh: Multicolor, Nemo Candy"
+                                value={form.coloration}
+                                onChange={(e) => setForm({ ...form, coloration: e.target.value })}
+                                required
+                              />
+                            </div>
+                          ) : (
+                            <div className={styles.formField}>
+                              <label className={styles.fieldLabel}>Kelola Sub-Kategori</label>
+                              <Link href="/admin/products/categories" className={styles.outlineBtn} style={{ justifyContent: 'center' }}>
+                                Atur di Menu Departemen &amp; Kategori
+                              </Link>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {isLive ? (
+                        <div className={styles.formGridTwo}>
+                          <div className={styles.formField}>
+                            <ManageableSelect
+                              label="Grade Bentuk"
+                              value={form.statsForm}
+                              onChange={(val) => setForm({ ...form, statsForm: val })}
+                              options={grades}
+                              setOptions={setGrades}
+                            />
+                          </div>
+                          <div className={styles.formField}>
+                            <label className={styles.fieldLabel}>Umur (Age)</label>
+                            <input
+                              type="text"
+                              className={styles.fieldInput}
+                              placeholder="Contoh: 4 Month, 5 Bulan"
+                              value={form.age}
+                              onChange={(e) => setForm({ ...form, age: e.target.value })}
+                              required
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={styles.formGridTwo}>
+                          <div className={styles.formField}>
+                            <label className={styles.fieldLabel}>Merk / Brand Produk</label>
+                            <input
+                              type="text"
+                              className={styles.fieldInput}
+                              placeholder="Contoh: Sumde Aquatics, Sobo, Hikari"
+                              value={form.brand || ''}
+                              onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                            />
+                          </div>
+                          <div className={styles.formField}>
+                            <label className={styles.fieldLabel}>Berat Pengiriman (Gram)</label>
+                            <input
+                              type="number"
+                              min="50"
+                              className={styles.fieldInput}
+                              placeholder="Contoh: 500 (untuk kalkulasi ongkir kurir)"
+                              value={form.weight || 1000}
+                              onChange={(e) => setForm({ ...form, weight: Math.max(50, parseInt(e.target.value) || 1000) })}
+                              required
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 <div className={styles.formField}>
                   <label className={styles.fieldLabel}>Deskripsi Produk</label>
@@ -1649,108 +1852,17 @@ function AdminProductsInner() {
                 </div>
 
                 {/* Variants Table */}
-                <div className={styles.variantContainer}>
-                  <div className={styles.variantHeaderBar}>
-                    <label className={styles.variantHeading}>Daftar Varian Produk</label>
-                    <button
-                      type="button"
-                      className={`${styles.outlineBtn} ${styles.variantAddBtn}`}
-                      onClick={() => {
-                        const updated = [...(form.variants || []), { size: '', stock: 1, price: '', imageUrl: '' }];
-                        const total = updated.reduce((s, x) => s + (parseInt(x.stock) || 0), 0);
-                        setForm({ ...form, variants: updated, quantity: total });
-                      }}
-                    >
-                      + Tambah Varian
-                    </button>
-                  </div>
-
-                  {hasVariants && (
-                    <>
-                      <div className={styles.variantHeaderRow}>
-                        <span>Nama Varian</span>
-                        <span>Stok</span>
-                        <span>Harga Khusus (Opsional)</span>
-                        <span>Foto Varian</span>
-                        <span>Aksi</span>
-                      </div>
-
-                      {form.variants.map((v, index) => (
-                        <div key={index} className={styles.variantItemRow}>
-                          <input
-                            type="text"
-                            placeholder="Contoh: Male / Female / Pair"
-                            className={styles.fieldInput}
-                            value={v.size}
-                            onChange={(e) => {
-                              const updated = [...form.variants];
-                              updated[index] = { ...updated[index], size: e.target.value };
-                              setForm({ ...form, variants: updated });
-                            }}
-                            required
-                          />
-                          <input
-                            type="number"
-                            placeholder="Stok"
-                            min="0"
-                            className={styles.fieldInput}
-                            value={v.stock}
-                            onChange={(e) => {
-                              const val = e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value) || 0);
-                              const updated = [...form.variants];
-                              updated[index] = { ...updated[index], stock: val };
-                              const total = updated.reduce((s, x) => s + (parseInt(x.stock) || 0), 0);
-                              setForm({ ...form, variants: updated, quantity: total });
-                            }}
-                            required
-                          />
-                          <input
-                            type="number"
-                            placeholder={`Default (${form.price || '—'})`}
-                            min="0"
-                            className={styles.fieldInput}
-                            value={v.price}
-                            onChange={(e) => {
-                              const updated = [...form.variants];
-                              updated[index] = { ...updated[index], price: e.target.value };
-                              setForm({ ...form, variants: updated });
-                            }}
-                          />
-                          <select
-                            className={styles.fieldInput}
-                            value={v.imageUrl || ''}
-                            onChange={(e) => {
-                              const updated = [...form.variants];
-                              updated[index] = { ...updated[index], imageUrl: e.target.value };
-                              setForm({ ...form, variants: updated });
-                            }}
-                          >
-                            <option value="">Foto Utama</option>
-                            {form.media?.filter((m) => m.type === 'image').map((img, i) => (
-                              <option key={img.url} value={img.url}>Foto #{i + 1}</option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            className={styles.variantDeleteBtn}
-                            onClick={() => {
-                              const updated = form.variants.filter((_, i) => i !== index);
-                              const total = updated.length > 0
-                                ? updated.reduce((s, x) => s + (parseInt(x.stock) || 0), 0)
-                                : (form.quantity > 0 ? form.quantity : 1);
-                              setForm({ ...form, variants: updated, quantity: total });
-                            }}
-                            title="Hapus varian"
-                          >
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                          </button>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </div>
+                <VariantEditor
+                  variants={form.variants}
+                  basePrice={form.price}
+                  media={form.media}
+                  onChange={(updatedVariants) => {
+                    const total = updatedVariants.length > 0
+                      ? computeProductTotalStock(updatedVariants)
+                      : (form.quantity > 0 ? form.quantity : 1);
+                    setForm({ ...form, variants: updatedVariants, quantity: total });
+                  }}
+                />
               </div>
 
               {/* Section: Harga Khusus Partai (Wholesale / Grosir) */}
@@ -2180,14 +2292,6 @@ function AdminProductsInner() {
         isOpen={isBulkOpen}
         onClose={() => setIsBulkOpen(false)}
         onComplete={() => fetchProducts()}
-      />
-      <ManageHierarchyModal
-        isOpen={isHierarchyModalOpen}
-        onClose={() => setIsHierarchyModalOpen(false)}
-        onHierarchyUpdated={() => {
-          loadDepartments();
-          fetchProducts();
-        }}
       />
     </div>
   );
