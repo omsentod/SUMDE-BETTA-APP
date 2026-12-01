@@ -114,6 +114,8 @@ function CheckoutContent() {
                                 telegramUser: tgUser || 'Pembeli',
                                 bookedUntil: bookData.product?.bookedUntil,
                             });
+                        } else if (dropNumberParam && !cancelled && bookData?.error) {
+                            toast.error(bookData.error);
                         }
                     } catch (bookErr) {
                         console.warn('Gagal book drop Telegram:', bookErr.message);
@@ -123,7 +125,7 @@ function CheckoutContent() {
             .catch(err => console.error('Gagal mengambil data buyNow:', err));
 
         return () => { cancelled = true; };
-    }, [buyNowParam, dropNumberParam, telegramUserParam, buyNow]);
+    }, [buyNowParam, dropNumberParam, telegramUserParam, buyNow, toast]);
 
     const handleCancelDropBooking = async () => {
         if (!buyNowParam) return;

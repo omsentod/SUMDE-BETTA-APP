@@ -117,6 +117,21 @@ export async function GET(request) {
       closedDrops.push({ id: p.id, name: p.name });
     }
 
+    // 3. Tandai Broadcast Event yang sudah melewati expiresAt menjadi COMPLETED
+    await prisma.telegramBroadcastEvent.updateMany({
+      where: {
+        status: 'ACTIVE',
+        isLifetime: false,
+        expiresAt: {
+          not: null,
+          lte: now,
+        },
+      },
+      data: {
+        status: 'COMPLETED',
+      },
+    });
+
     return NextResponse.json({
       success: true,
       releasedBookings: released,

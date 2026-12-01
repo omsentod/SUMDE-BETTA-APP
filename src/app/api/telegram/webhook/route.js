@@ -64,11 +64,19 @@ export async function POST(request) {
         return NextResponse.json({ ok: true });
       }
 
+      if (data.startsWith('info:expired:')) {
+        await answerCallbackQuery(
+          queryId,
+          'Sesi Flash Drop untuk ikan ini sudah berakhir atau ditutup oleh admin.',
+          true
+        );
+        return NextResponse.json({ ok: true });
+      }
+
       // Kasus TAKE / AMBIL IKAN
       if (data.startsWith('take:')) {
         const productId = data.replace('take:', '');
 
-        const buyerUsername = from.username ? `@${from.username}` : from.first_name || 'Pembeli';
         const buyerDisplay = from.username || from.first_name || 'Pembeli';
 
         // Eksekusi Atomic Transaction untuk mengunci ikan
@@ -86,6 +94,30 @@ export async function POST(request) {
           }
 
           const now = new Date();
+          const isDropExpired =
+            !product.isDailyDrop ||
+            (product.dropExpiresAt && new Date(product.dropExpiresAt) <= now);
+
+          if (isDropExpired) {
+            if (product.isDailyDrop) {
+              await tx.product.update({
+                where: { id: productId },
+                data: {
+                  isDailyDrop: false,
+                  bookedBy: null,
+                  bookedTelegramId: null,
+                  bookedUntil: null,
+                },
+              });
+            }
+            return {
+              ok: false,
+              expired: true,
+              product,
+              error: 'Maaf, masa berlaku Flash Drop untuk ikan ini telah berakhir atau sesi sudah ditutup.',
+            };
+          }
+
           const isCurrentlyBooked = product.bookedUntil && new Date(product.bookedUntil) > now;
 
           if (isCurrentlyBooked) {
@@ -116,8 +148,25 @@ export async function POST(request) {
         });
 
         if (!result.ok) {
-          // Tampilkan pop-up peringatan jika kalah cepat
+          // Tampilkan pop-up peringatan jika kalah cepat atau drop sudah berakhir
           await answerCallbackQuery(queryId, result.error, true);
+
+          if (result.expired && result.product?.telegramChatId && result.product?.telegramMessageId) {
+            try {
+              await callTelegramApi('editMessageReplyMarkup', {
+                chat_id: result.product.telegramChatId,
+                message_id: result.product.telegramMessageId,
+                reply_markup: {
+                  inline_keyboard: [
+                    [{ text: '⏰ FLASH DEAL SELESAI', callback_data: `info:expired:${result.product.id}` }],
+                  ],
+                },
+              });
+            } catch {
+              // ignore if message markup already updated or deleted
+            }
+          }
+
           return NextResponse.json({ ok: true });
         }
 
