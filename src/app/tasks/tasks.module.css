@@ -6849,3 +6849,190 @@
 :global([data-theme="dark"]) .drilldownTimeProof {
   color: #94A3B8;
 }
+
+/* Order Automation Schedule & Cutoff Rules */
+.orderRulesCard {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  padding: 1.25rem;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+  background-color: #FFFFFF;
+}
+
+:global([data-theme="dark"]) .orderRulesCard {
+  background-color: #161922;
+  border-color: #242938;
+}
+
+.orderRulesHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.orderRulesTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:global([data-theme="dark"]) .orderRulesTitle {
+  color: #F8FAFC;
+}
+
+.orderRulesDesc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #64748B;
+}
+
+:global([data-theme="dark"]) .orderRulesDesc {
+  color: #94A3B8;
+}
+
+.orderRulesGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 768px) {
+  .orderRulesGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.orderRulesSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.95rem;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background-color: #F8FAFC;
+}
+
+:global([data-theme="dark"]) .orderRulesSection {
+  background-color: #12141A;
+  border-color: #242938;
+}
+
+.orderRulesSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.orderRulesLabel {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+:global([data-theme="dark"]) .orderRulesLabel {
+  color: #F8FAFC;
+}
+
+.slotList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.slotRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.slotBadge {
+  min-width: 92px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+:global([data-theme="dark"]) .slotBadge {
+  color: #CBD5E1;
+}
+
+.inputTimeCompact {
+  padding: 0.42rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  background-color: #FFFFFF;
+  color: #0F172A;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+:global([data-theme="dark"]) .inputTimeCompact {
+  background-color: #161922;
+  border-color: #2E3448;
+  color: #F8FAFC;
+}
+
+.toggleLabelRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+}
+
+:global([data-theme="dark"]) .toggleLabelRow {
+  color: #CBD5E1;
+}
+
+.orderRulesPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid #BFDBFE;
+  background-color: #EFF6FF;
+  color: #1E3A8A;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+:global([data-theme="dark"]) .orderRulesPreview {
+  background-color: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #BFDBFE;
+}
+
+.orderRulesActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.scheduledTomorrowChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  background-color: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1D4ED8;
+}
+
+:global([data-theme="dark"]) .scheduledTomorrowChip {
+  background-color: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #93C5FD;
+}

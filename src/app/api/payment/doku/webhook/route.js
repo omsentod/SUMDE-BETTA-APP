@@ -147,7 +147,10 @@ export async function POST(request) {
       // tetapi status TETAP 'PAID'. Status baru berpindah ke 'PROCESSING' saat admin mencetak resi.
       await prisma.$transaction(async (tx) => {
         await decrementStockForOrder(tx, order);
-        await tx.order.update({ where: { id: actualOrderId }, data: { status: 'PAID' } });
+        await tx.order.update({
+          where: { id: actualOrderId },
+          data: { status: 'PAID', paidAt: new Date() },
+        });
       });
       console.log(`Doku Webhook: Order ${actualOrderId} paid → PAID, stock updated.`);
 

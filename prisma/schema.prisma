@@ -231,6 +231,7 @@ model Order {
   tiktokUsername     String?   // Username pembeli TikTok Live
   tiktokAccountName  String?   // Nama/handle akun TikTok tempat live berlangsung
   packingStatus      String    @default("PENDING") // PENDING | BAGGED | READY_FOR_PICKUP | PICKED_UP
+  paidAt             DateTime?
   baggedAt           DateTime?
   baggedBy           String?
   packedAt           DateTime?
@@ -242,6 +243,7 @@ model Order {
 
   @@index([orderSource])
   @@index([packingStatus])
+  @@index([paidAt])
 }
 
 model OrderItem {
@@ -503,6 +505,15 @@ model ChatSetting {
   emergencyWaNumber   String?
   adminLastActiveAt   DateTime?
   updatedAt           DateTime  @updatedAt
+}
+
+model OrderAutomationSetting {
+  id                   String   @id @default("default")
+  packingSlotsJson     Json
+  dailyCutoffTime      String   @default("15:00")
+  enableCutoffRollover Boolean  @default(true)
+  updatedById          String?
+  updatedAt            DateTime @updatedAt
 }
 
 model FarmShift {

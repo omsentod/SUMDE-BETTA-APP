@@ -223,10 +223,21 @@ export function evaluateTaskInRange(task, fromKey, toKey, todayKey) {
 
   const compKey = resolveTaskCompletionDateKey(task);
   const createdKey = toWibDateKey(task.createdAt) || todayKey;
+  const targetDateKey = isValidDateKey(task.batchInfo?.targetDateKey)
+    ? task.batchInfo.targetDateKey
+    : null;
   const hasTimestampHistory = Boolean(task.createdAt || task.completedTimestamp || task.updatedAt);
   const isTodayOnly = fromKey === todayKey && toKey === todayKey;
 
   if (isTodayOnly) {
+    if (targetDateKey && targetDateKey > todayKey) {
+      return {
+        included: false,
+        effectiveStatus: task.status,
+        isRoutineHistoryNote: false,
+      };
+    }
+
     if (task.taskType === 'ROUTINE') {
       const included = !hasTimestampHistory || createdKey <= todayKey;
       const effectiveStatus =
@@ -244,6 +255,14 @@ export function evaluateTaskInRange(task, fromKey, toKey, todayKey) {
     const included = !isCompletedEarlier;
     return {
       included,
+      effectiveStatus: task.status,
+      isRoutineHistoryNote: false,
+    };
+  }
+
+  if (targetDateKey && targetDateKey > toKey) {
+    return {
+      included: false,
       effectiveStatus: task.status,
       isRoutineHistoryNote: false,
     };
@@ -307,12 +326,14 @@ export function hhmmToMinutes(hhmm) {
 }
 
 export function getWibCurrentMinutes(now = new Date()) {
+  const parsed = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(parsed.getTime())) return 0;
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: TASK_TIMEZONE,
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-  }).formatToParts(now);
+  }).formatToParts(parsed);
   const hourStr = parts.find((p) => p.type === 'hour')?.value || '00';
   const minStr = parts.find((p) => p.type === 'minute')?.value || '00';
   const hour = Number(hourStr) === 24 ? 0 : Number(hourStr);

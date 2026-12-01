@@ -273,6 +273,12 @@ function TasksPageContent() {
   const [schedules, setSchedules] = useState([]);
   const [assignees, setAssignees] = useState([]);
   const [divisions, setDivisions] = useState([]);
+  const [orderAutomationSetting, setOrderAutomationSetting] = useState({
+    packingSlots: ['08:00', '15:00'],
+    dailyCutoffTime: '15:00',
+    enableCutoffRollover: true,
+    updatedAt: null,
+  });
   const [isWorkspaceLoading, setIsWorkspaceLoading] = useState(true);
   const [isSyncFallback, setIsSyncFallback] = useState(false);
 
@@ -317,10 +323,11 @@ function TasksPageContent() {
 
     async function loadWorkspaceData() {
       try {
-        const [tasksRes, schedulesRes, assigneesRes] = await Promise.all([
+        const [tasksRes, schedulesRes, assigneesRes, orderAutoRes] = await Promise.all([
           fetch('/api/tasks', { cache: 'no-store' }),
           fetch('/api/schedules', { cache: 'no-store' }),
           fetch('/api/tasks/assignees', { cache: 'no-store' }),
+          fetch('/api/tasks/order-automation', { cache: 'no-store' }),
         ]);
 
         if (cancelled) return;
@@ -328,6 +335,11 @@ function TasksPageContent() {
         if (tasksRes.status === 401 || schedulesRes.status === 401 || assigneesRes.status === 401) {
           emitSessionExpired();
           return;
+        }
+
+        if (orderAutoRes.ok) {
+          const data = await orderAutoRes.json();
+          if (data?.setting) setOrderAutomationSetting(data.setting);
         }
 
         if (tasksRes.ok) {
@@ -383,9 +395,10 @@ function TasksPageContent() {
   const refreshWorkspaceRealtime = useCallback(async () => {
     if (!currentUserId || !currentUserRole || currentUserRole === 'customer') return;
     try {
-      const [tasksRes, schedulesRes] = await Promise.all([
+      const [tasksRes, schedulesRes, orderAutoRes] = await Promise.all([
         fetch('/api/tasks', { cache: 'no-store' }),
         fetch('/api/schedules', { cache: 'no-store' }),
+        fetch('/api/tasks/order-automation', { cache: 'no-store' }),
       ]);
       if (tasksRes.status === 401 || schedulesRes.status === 401) {
         emitSessionExpired();
@@ -400,10 +413,45 @@ function TasksPageContent() {
         if (Array.isArray(data.shifts)) setShifts(data.shifts);
         if (Array.isArray(data.schedules)) setSchedules(data.schedules);
       }
+      if (orderAutoRes.ok) {
+        const data = await orderAutoRes.json();
+        if (data?.setting) setOrderAutomationSetting(data.setting);
+      }
     } catch {
       // Best-effort realtime sync
     }
   }, [currentUserId, currentUserRole]);
+
+  const handleSaveOrderAutomationSetting = useCallback(
+    async (nextSetting) => {
+      try {
+        const res = await fetch('/api/tasks/order-automation', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(nextSetting),
+        });
+        if (res.status === 401) {
+          emitSessionExpired();
+          return false;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(data.error || 'Gagal menyimpan aturan antrean order.');
+          return false;
+        }
+        if (data?.setting) {
+          setOrderAutomationSetting(data.setting);
+        }
+        await refreshWorkspaceRealtime();
+        toast.success('Jadwal packing dan batas cut-off order berhasil diperbarui.');
+        return true;
+      } catch {
+        toast.error('Koneksi ke server bermasalah saat menyimpan pengaturan.');
+        return false;
+      }
+    },
+    [refreshWorkspaceRealtime, toast]
+  );
 
   useTasksRealtime({
     userId: currentUserId,
@@ -2027,6 +2075,9 @@ function TasksPageContent() {
               shifts={shifts}
               schedules={schedules}
               divisions={divisions}
+              todayKey={todayKey}
+              orderAutomationSetting={orderAutomationSetting}
+              onSaveOrderAutomationSetting={handleSaveOrderAutomationSetting}
               resolveDivisionLabel={resolveDivisionLabel}
               canCreateTask={canCreateTask}
               canUpdateTask={canUpdateTask}

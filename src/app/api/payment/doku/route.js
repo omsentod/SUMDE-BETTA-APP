@@ -46,7 +46,7 @@ export async function POST(request) {
     if (order.total <= 0) {
       await prisma.order.update({
         where: { id: order.id },
-        data: { status: 'PAID' },
+        data: { status: 'PAID', paidAt: new Date() },
       });
       await syncOrderOperationalTasksSafe(prisma, { trigger: 'paid' });
       return NextResponse.json({

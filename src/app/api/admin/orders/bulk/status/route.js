@@ -63,6 +63,7 @@ export async function PUT(request) {
     } else if (status === 'PAID') {
       updateData = {
         status: 'PAID',
+        paidAt: new Date(),
         packingStatus: 'PENDING',
         baggedAt: null,
         baggedBy: null,

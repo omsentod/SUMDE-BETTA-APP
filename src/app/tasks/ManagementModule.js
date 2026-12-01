@@ -21,13 +21,178 @@ function getShiftSwatchClass(colorHex) {
   return styles[key] || '';
 }
 
+function OrderAutomationSettingsPanel({ initialSetting, canEdit, onSave }) {
+  const [slots, setSlots] = useState(() =>
+    Array.isArray(initialSetting?.packingSlots) && initialSetting.packingSlots.length > 0
+      ? initialSetting.packingSlots
+      : ['08:00', '15:00']
+  );
+  const [cutoffTime, setCutoffTime] = useState(() => initialSetting?.dailyCutoffTime || '15:00');
+  const [enableRollover, setEnableRollover] = useState(() =>
+    initialSetting?.enableCutoffRollover !== undefined
+      ? Boolean(initialSetting.enableCutoffRollover)
+      : true
+  );
+  const [isSaving, setIsSaving] = useState(false);
+
+  const sortedValidSlots = useMemo(() => {
+    return Array.from(new Set(slots.map((s) => String(s || '').trim()).filter(Boolean))).sort();
+  }, [slots]);
+
+  const firstSlot = sortedValidSlots[0] || '08:00';
+  const slotsLabel = sortedValidSlots.length > 0 ? sortedValidSlots.join(' & ') : '08:00 & 15:00';
+
+  const handleChangeSlot = (index, nextVal) => {
+    setSlots((prev) => prev.map((item, idx) => (idx === index ? nextVal : item)));
+  };
+
+  const handleAddSlot = () => {
+    if (slots.length >= 6) return;
+    setSlots((prev) => [...prev, '16:00']);
+  };
+
+  const handleRemoveSlot = (index) => {
+    if (slots.length <= 1) return;
+    setSlots((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!canEdit || !onSave) return;
+    setIsSaving(true);
+    try {
+      await onSave({
+        packingSlots: slots,
+        dailyCutoffTime: cutoffTime,
+        enableCutoffRollover: enableRollover,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <form className={styles.orderRulesCard} onSubmit={handleSubmit}>
+      <div className={styles.orderRulesHeader}>
+        <h3 className={styles.orderRulesTitle}>Jadwal Kloter Packing &amp; Batas Jam Cut-Off</h3>
+        <p className={styles.orderRulesDesc}>
+          Mengatur penjadwalan otomatis task Cetak Resi dan Packing yang dipicu oleh pesanan pelanggan. Pesanan yang melewati jam cut-off akan masuk ke antrean besok pagi secara otomatis.
+        </p>
+      </div>
+
+      <div className={styles.orderRulesGrid}>
+        <div className={styles.orderRulesSection}>
+          <div className={styles.orderRulesSectionHead}>
+            <span className={styles.orderRulesLabel}>Jadwal Kloter Packing (WIB)</span>
+            {canEdit && slots.length < 6 && (
+              <button type="button" className={styles.btnTableMini} onClick={handleAddSlot}>
+                + Tambah Kloter
+              </button>
+            )}
+          </div>
+          <div className={styles.slotList}>
+            {slots.map((slotVal, idx) => (
+              <div key={idx} className={styles.slotRow}>
+                <span className={styles.slotBadge}>Kloter {idx + 1}</span>
+                <input
+                  type="time"
+                  className={styles.inputTimeCompact}
+                  value={slotVal}
+                  onChange={(e) => handleChangeSlot(idx, e.target.value)}
+                  disabled={!canEdit || isSaving}
+                  required
+                  aria-label={`Jam kloter packing ${idx + 1}`}
+                />
+                {canEdit && slots.length > 1 && (
+                  <button
+                    type="button"
+                    className={`${styles.iconActionBtn} ${styles.iconActionBtnDanger}`}
+                    onClick={() => handleRemoveSlot(idx)}
+                    disabled={isSaving}
+                    title={`Hapus Kloter ${idx + 1}`}
+                    aria-label={`Hapus Kloter ${idx + 1}`}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.orderRulesSection}>
+          <div className={styles.orderRulesSectionHead}>
+            <span className={styles.orderRulesLabel}>Batas Jam Cut-Off Harian</span>
+          </div>
+
+          <label className={styles.toggleLabelRow}>
+            <input
+              type="checkbox"
+              checked={enableRollover}
+              onChange={(e) => setEnableRollover(e.target.checked)}
+              disabled={!canEdit || isSaving}
+            />
+            <span>Alihkan pesanan lewat batas cut-off ke task besok</span>
+          </label>
+
+          <div className={styles.slotRow}>
+            <span className={styles.slotBadge}>Batas Cut-Off</span>
+            <input
+              type="time"
+              className={styles.inputTimeCompact}
+              value={cutoffTime}
+              onChange={(e) => setCutoffTime(e.target.value)}
+              disabled={!canEdit || isSaving || !enableRollover}
+              required
+              aria-label="Batas jam cut-off harian"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.orderRulesPreview}>
+        {enableRollover ? (
+          <>
+            <div>
+              <strong>Hingga pukul {cutoffTime} WIB:</strong> Pesanan lunas masuk antrean task{' '}
+              <strong>Hari Ini</strong> (Kloter {slotsLabel} WIB).
+            </div>
+            <div>
+              <strong>Lewat pukul {cutoffTime} WIB:</strong> Pesanan masuk antrean{' '}
+              <strong>Besok · Kloter {firstSlot} WIB</strong> dan disembunyikan dari Board Hari Ini hingga pergantian hari.
+            </div>
+          </>
+        ) : (
+          <div>
+            Pengalihan cut-off dinonaktifkan. Seluruh pesanan lunas langsung masuk ke task Hari Ini ({slotsLabel} WIB).
+          </div>
+        )}
+      </div>
+
+      {canEdit && (
+        <div className={styles.orderRulesActions}>
+          <button type="submit" className={styles.btnPrimary} disabled={isSaving}>
+            {isSaving ? 'Menyimpan...' : 'Simpan Aturan Order'}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 export default function ManagementModule({
-  activeSubTab = 'tasks', // 'tasks' | 'shifts' | 'schedules'
+  activeSubTab = 'tasks', // 'tasks' | 'shifts' | 'schedules' | 'order_rules'
   onChangeSubTab,
   tasks,
   shifts,
   schedules,
   divisions,
+  todayKey = '',
+  orderAutomationSetting,
+  onSaveOrderAutomationSetting,
   resolveDivisionLabel,
   canCreateTask,
   canUpdateTask,
@@ -88,7 +253,11 @@ export default function ManagementModule({
         if (!matchTitle && !matchDesc && !matchPic && !matchLoc) return false;
       }
       if (taskStatusFilter !== 'ALL') {
-        const isUrgent = t.priority === 'URGENT' || t.taskType === 'ADHOC';
+        const isFutureScheduled = Boolean(
+          t.batchInfo?.targetDateKey && todayKey && t.batchInfo.targetDateKey > todayKey
+        );
+        const isUrgent =
+          !isFutureScheduled && (t.priority === 'URGENT' || t.taskType === 'ADHOC');
         if (taskStatusFilter === 'URGENT') {
           if (!isUrgent || t.status === 'COMPLETED') return false;
         } else if (taskStatusFilter === 'TODO') {
@@ -105,7 +274,7 @@ export default function ManagementModule({
       if (taskTypeFilter !== 'ALL' && t.taskType !== taskTypeFilter) return false;
       return true;
     });
-  }, [tasks, taskSearch, taskStatusFilter, taskDivisionFilter, taskShiftFilter, taskTypeFilter]);
+  }, [tasks, taskSearch, taskStatusFilter, taskDivisionFilter, taskShiftFilter, taskTypeFilter, todayKey]);
 
   const filteredSchedules = useMemo(() => {
     return schedules
@@ -280,6 +449,21 @@ export default function ManagementModule({
           <span>Master Schedule (Per Jam)</span>
           <span className={styles.adminSubTabCount}>{schedules.length}</span>
         </button>
+
+        {(canUpdateTask || canUpdateSchedule || canCreateSchedule) && (
+          <button
+            type="button"
+            className={`${styles.adminSubTabBtn} ${
+              activeSubTab === 'order_rules' ? styles.adminSubTabBtnActive : ''
+            }`}
+            onClick={() => onChangeSubTab('order_rules')}
+          >
+            <span>Aturan Antrean Order</span>
+            <span className={styles.adminSubTabCount}>
+              {(orderAutomationSetting?.packingSlots || ['08:00', '15:00']).length} Kloter
+            </span>
+          </button>
+        )}
       </div>
 
       {/* =====================================================================
@@ -541,6 +725,8 @@ export default function ManagementModule({
                         <td>
                           {parentShift ? (
                             <span className={styles.shiftTagPill}>{parentShift.name}</span>
+                          ) : task.batchInfo?.targetDateKey && todayKey && task.batchInfo.targetDateKey > todayKey ? (
+                            <span className={styles.scheduledTomorrowChip}>Terjadwal Besok</span>
                           ) : (
                             <span className={styles.tableTypeMuted}>Tanpa Shift</span>
                           )}
@@ -579,27 +765,37 @@ export default function ManagementModule({
                               <option value="IN_PROGRESS">In Progress</option>
                               <option value="COMPLETED">Complete</option>
                             </select>
-                          ) : (
-                            <span
-                              className={`${styles.statusPill} ${
-                                task.status === 'COMPLETED'
-                                  ? styles.statusPillDone
+                          ) : (() => {
+                            const isFutureScheduled = Boolean(
+                              task.batchInfo?.targetDateKey &&
+                                todayKey &&
+                                task.batchInfo.targetDateKey > todayKey
+                            );
+                            const isUrgent =
+                              !isFutureScheduled &&
+                              (task.priority === 'URGENT' || task.taskType === 'ADHOC');
+                            return (
+                              <span
+                                className={`${styles.statusPill} ${
+                                  task.status === 'COMPLETED'
+                                    ? styles.statusPillDone
+                                    : task.status === 'IN_PROGRESS'
+                                    ? styles.statusPillProgress
+                                    : isUrgent
+                                    ? styles.statusPillUrgent
+                                    : styles.statusPillTodo
+                                }`}
+                              >
+                                {task.status === 'COMPLETED'
+                                  ? 'Complete'
                                   : task.status === 'IN_PROGRESS'
-                                  ? styles.statusPillProgress
-                                  : task.priority === 'URGENT' || task.taskType === 'ADHOC'
-                                  ? styles.statusPillUrgent
-                                  : styles.statusPillTodo
-                              }`}
-                            >
-                              {task.status === 'COMPLETED'
-                                ? 'Complete'
-                                : task.status === 'IN_PROGRESS'
-                                ? 'In Progress'
-                                : task.priority === 'URGENT' || task.taskType === 'ADHOC'
-                                ? 'Urgent'
-                                : 'To Do'}
-                            </span>
-                          )}
+                                  ? 'In Progress'
+                                  : isUrgent
+                                  ? 'Urgent'
+                                  : 'To Do'}
+                              </span>
+                            );
+                          })()}
                         </td>
 
                         <td onClick={(e) => e.stopPropagation()}>
@@ -945,6 +1141,18 @@ export default function ManagementModule({
             </table>
           </div>
         </div>
+      )}
+
+      {/* =====================================================================
+          SUB-TAB 4: ATURAN ANTREAN ORDER (KLOTER PACKING & CUT-OFF)
+          ===================================================================== */}
+      {activeSubTab === 'order_rules' && (
+        <OrderAutomationSettingsPanel
+          key={orderAutomationSetting?.updatedAt || (orderAutomationSetting?.packingSlots || []).join(',')}
+          initialSetting={orderAutomationSetting}
+          canEdit={canUpdateTask || canUpdateSchedule || canCreateSchedule}
+          onSave={onSaveOrderAutomationSetting}
+        />
       )}
 
       <ConfirmDialog

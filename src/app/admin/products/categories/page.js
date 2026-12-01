@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -66,15 +66,19 @@ export default function AdminProductCategoriesPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Main table filters (Tingkat 1: Departemen)
   const [search, setSearch] = useState('');
   const [deptTypeFilter, setDeptTypeFilter] = useState('all'); // 'all' | 'live' | 'goods'
 
-  // Expanded state for tree-table rows
-  const [expandedDeptIds, setExpandedDeptIds] = useState(() => new Set());
-  const [expandedJenisIds, setExpandedJenisIds] = useState(() => new Set());
-  const [hasInitializedExpand, setHasInitializedExpand] = useState(false);
+  // Popup Tier 2 (Jenis / Kategori inside selected Departemen)
+  const [popupDeptId, setPopupDeptId] = useState(null);
+  const [jenisSearch, setJenisSearch] = useState('');
 
-  // Unified create/edit modal
+  // Popup Tier 3 (Sub-Kategori inside selected Jenis)
+  const [popupJenisId, setPopupJenisId] = useState(null);
+  const [subCatSearch, setSubCatSearch] = useState('');
+
+  // Form Modal (Create / Edit for any tier)
   const [modalState, setModalState] = useState({ open: false, tier: 'department', mode: 'create', item: null });
   const [formState, setFormState] = useState({
     name: '',
@@ -97,33 +101,14 @@ export default function AdminProductCategoriesPage() {
     }
   }, [currentUser, authLoading, canView, router]);
 
-  const applyInitialExpansion = useCallback((rows) => {
-    if (hasInitializedExpand || !Array.isArray(rows) || rows.length === 0) return;
-    const deptSet = new Set(rows.map((d) => d.id));
-    const jenisSet = new Set();
-    for (const d of rows) {
-      for (const s of d.subCategories || []) {
-        if ((s.categories?.length || 0) > 0) {
-          jenisSet.add(s.id);
-        }
-      }
-    }
-    setExpandedDeptIds(deptSet);
-    setExpandedJenisIds(jenisSet);
-    setHasInitializedExpand(true);
-  }, [hasInitializedExpand]);
-
   const fetchHierarchy = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/departments', { cache: 'no-store' });
       if (!res.ok) throw new Error('Gagal mengambil data departemen dan kategori');
       const data = await res.json();
-      const rows = Array.isArray(data) ? data : [];
-      setDepartments(rows);
-      return rows;
+      setDepartments(Array.isArray(data) ? data : []);
     } catch (err) {
       toast.error(err.message);
-      return [];
     } finally {
       setIsLoading(false);
     }
@@ -138,10 +123,8 @@ export default function AdminProductCategoriesPage() {
         if (cancelled) return;
         if (!res.ok) throw new Error('Gagal mengambil data departemen dan kategori');
         const data = await res.json();
-        const rows = Array.isArray(data) ? data : [];
         if (!cancelled) {
-          setDepartments(rows);
-          applyInitialExpansion(rows);
+          setDepartments(Array.isArray(data) ? data : []);
         }
       } catch (err) {
         if (!cancelled) toast.error(err.message);
@@ -153,109 +136,89 @@ export default function AdminProductCategoriesPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentUser, canView, toast, applyInitialExpansion]);
+  }, [currentUser, canView, toast]);
 
-  const allJenis = useMemo(() => {
-    const list = [];
-    for (const dept of departments) {
-      for (const sub of dept.subCategories || []) {
-        list.push({ ...sub, departmentName: dept.name });
+  // ESC key closes topmost popup
+  useEffect(() => {
+    if (!popupDeptId && !popupJenisId && !modalState.open) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Escape' || confirm.state?.isOpen) return;
+      if (modalState.open) {
+        setModalState({ open: false, tier: 'department', mode: 'create', item: null });
+      } else if (popupJenisId) {
+        setPopupJenisId(null);
+        setSubCatSearch('');
+      } else if (popupDeptId) {
+        setPopupDeptId(null);
+        setJenisSearch('');
       }
-    }
-    return list;
-  }, [departments]);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [popupDeptId, popupJenisId, modalState.open, confirm.state?.isOpen]);
 
-  const totalCounts = useMemo(() => {
-    let jenis = 0;
-    let subCats = 0;
-    for (const d of departments) {
-      const subs = d.subCategories || [];
-      jenis += subs.length;
-      for (const s of subs) {
-        subCats += s.categories?.length || 0;
-      }
-    }
-    return { departments: departments.length, jenis, subCats };
-  }, [departments]);
+  const activePopupDept = useMemo(
+    () => departments.find((d) => d.id === popupDeptId) || null,
+    [departments, popupDeptId]
+  );
 
-  // Filter tree cleanly: when searching, keep matching branches and auto-expand ancestors
-  const filteredTree = useMemo(() => {
+  const activePopupJenis = useMemo(
+    () => (activePopupDept?.subCategories || []).find((s) => s.id === popupJenisId) || null,
+    [activePopupDept, popupJenisId]
+  );
+
+  const filteredDepartments = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const matchesText = (obj) =>
-      String(obj.name || '').toLowerCase().includes(q) ||
-      String(obj.slug || '').toLowerCase().includes(q) ||
-      String(obj.description || '').toLowerCase().includes(q);
-
-    return departments
-      .filter((dept) => {
-        if (deptTypeFilter === 'live' && !dept.isLiveFish) return false;
-        if (deptTypeFilter === 'goods' && dept.isLiveFish) return false;
-        return true;
-      })
-      .map((dept) => {
-        if (!q) {
-          return { ...dept, forceExpand: false };
-        }
-
-        const deptMatch = matchesText(dept);
-        const filteredSubs = (dept.subCategories || [])
-          .map((sub) => {
-            const subMatch = matchesText(sub);
-            const filteredCats = (sub.categories || []).filter((cat) => matchesText(cat));
-            if (deptMatch || subMatch) {
-              return { ...sub, categories: subMatch || filteredCats.length === 0 ? sub.categories || [] : filteredCats, forceExpand: filteredCats.length > 0 };
-            }
-            if (filteredCats.length > 0) {
-              return { ...sub, categories: filteredCats, forceExpand: true };
-            }
-            return null;
-          })
-          .filter(Boolean);
-
-        if (deptMatch || filteredSubs.length > 0) {
-          return {
-            ...dept,
-            subCategories: deptMatch && filteredSubs.length === 0 ? dept.subCategories || [] : filteredSubs,
-            forceExpand: filteredSubs.length > 0,
-          };
-        }
-        return null;
-      })
-      .filter(Boolean);
+    return departments.filter((d) => {
+      if (deptTypeFilter === 'live' && !d.isLiveFish) return false;
+      if (deptTypeFilter === 'goods' && d.isLiveFish) return false;
+      if (!q) return true;
+      return (
+        d.name.toLowerCase().includes(q) ||
+        d.slug.toLowerCase().includes(q) ||
+        (d.description || '').toLowerCase().includes(q)
+      );
+    });
   }, [departments, deptTypeFilter, search]);
 
-  const toggleDept = (deptId) => {
-    setExpandedDeptIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(deptId)) next.delete(deptId);
-      else next.add(deptId);
-      return next;
-    });
+  const filteredPopupJenis = useMemo(() => {
+    const list = activePopupDept?.subCategories || [];
+    const q = jenisSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (j) =>
+        j.name.toLowerCase().includes(q) ||
+        j.slug.toLowerCase().includes(q) ||
+        (j.description || '').toLowerCase().includes(q)
+    );
+  }, [activePopupDept, jenisSearch]);
+
+  const filteredPopupSubCats = useMemo(() => {
+    const list = activePopupJenis?.categories || [];
+    const q = subCatSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.slug.toLowerCase().includes(q) ||
+        (c.description || '').toLowerCase().includes(q)
+    );
+  }, [activePopupJenis, subCatSearch]);
+
+  const openDeptPopup = (deptId) => {
+    setPopupDeptId(deptId);
+    setJenisSearch('');
+    setPopupJenisId(null);
+    setSubCatSearch('');
   };
 
-  const toggleJenis = (jenisId) => {
-    setExpandedJenisIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(jenisId)) next.delete(jenisId);
-      else next.add(jenisId);
-      return next;
-    });
+  const openJenisPopup = (jenisId, e) => {
+    e?.stopPropagation();
+    setPopupJenisId(jenisId);
+    setSubCatSearch('');
   };
 
-  const areAllExpanded =
-    departments.length > 0 && departments.every((d) => expandedDeptIds.has(d.id));
-
-  const handleToggleExpandAll = () => {
-    if (areAllExpanded) {
-      setExpandedDeptIds(new Set());
-      setExpandedJenisIds(new Set());
-    } else {
-      setExpandedDeptIds(new Set(departments.map((d) => d.id)));
-      setExpandedJenisIds(new Set(allJenis.map((j) => j.id)));
-    }
-  };
-
-  // Modal triggers
+  // Form Modal Openers
   const openCreateDept = () => {
     setFormState({
       name: '',
@@ -269,35 +232,33 @@ export default function AdminProductCategoriesPage() {
     setModalState({ open: true, tier: 'department', mode: 'create', item: null });
   };
 
-  const openCreateJenis = (dept, e) => {
-    e?.stopPropagation();
+  const openCreateJenis = () => {
     setFormState({
       name: '',
       description: '',
       icon: '',
       image: '',
       isLiveFish: true,
-      departmentId: dept?.id || departments[0]?.id || '',
+      departmentId: activePopupDept?.id || '',
       subCategoryId: '',
     });
     setModalState({ open: true, tier: 'jenis', mode: 'create', item: null });
   };
 
-  const openCreateSubCategory = (jenis, deptId, e) => {
-    e?.stopPropagation();
+  const openCreateSubCategory = () => {
     setFormState({
       name: '',
       description: '',
       icon: '',
       image: '',
       isLiveFish: true,
-      departmentId: deptId || jenis?.departmentId || '',
-      subCategoryId: jenis?.id || '',
+      departmentId: activePopupDept?.id || '',
+      subCategoryId: activePopupJenis?.id || '',
     });
     setModalState({ open: true, tier: 'subcategory', mode: 'create', item: null });
   };
 
-  const openEditModal = (tier, item, parentDeptId = '', e = null) => {
+  const openEditModal = (tier, item, e) => {
     e?.stopPropagation();
     if (tier === 'department') {
       setFormState({
@@ -316,7 +277,7 @@ export default function AdminProductCategoriesPage() {
         icon: '',
         image: item.image || '',
         isLiveFish: true,
-        departmentId: item.departmentId || parentDeptId || '',
+        departmentId: item.departmentId || activePopupDept?.id || '',
         subCategoryId: '',
       });
     } else {
@@ -326,14 +287,14 @@ export default function AdminProductCategoriesPage() {
         icon: '',
         image: item.image || '',
         isLiveFish: true,
-        departmentId: parentDeptId || '',
-        subCategoryId: item.subCategoryId || '',
+        departmentId: activePopupDept?.id || '',
+        subCategoryId: item.subCategoryId || activePopupJenis?.id || '',
       });
     }
     setModalState({ open: true, tier, mode: 'edit', item });
   };
 
-  const closeModal = () => {
+  const closeFormModal = () => {
     setModalState({ open: false, tier: 'department', mode: 'create', item: null });
   };
 
@@ -423,19 +384,7 @@ export default function AdminProductCategoriesPage() {
 
       const label = tier === 'department' ? 'Departemen' : tier === 'jenis' ? 'Jenis produk' : 'Sub-kategori';
       toast.success(mode === 'create' ? `${label} berhasil ditambahkan.` : `${label} berhasil diperbarui.`);
-
-      // Ensure parent branch stays expanded so user immediately sees newly added child row
-      if (tier === 'department' && data.id) {
-        setExpandedDeptIds((prev) => new Set(prev).add(data.id));
-      } else if (tier === 'jenis' && formState.departmentId) {
-        setExpandedDeptIds((prev) => new Set(prev).add(formState.departmentId));
-        if (data.id) setExpandedJenisIds((prev) => new Set(prev).add(data.id));
-      } else if (tier === 'subcategory' && formState.subCategoryId) {
-        if (formState.departmentId) setExpandedDeptIds((prev) => new Set(prev).add(formState.departmentId));
-        setExpandedJenisIds((prev) => new Set(prev).add(formState.subCategoryId));
-      }
-
-      closeModal();
+      closeFormModal();
       await fetchHierarchy();
     } catch (err) {
       toast.error(err.message);
@@ -464,6 +413,7 @@ export default function AdminProductCategoriesPage() {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Gagal menghapus departemen.');
           toast.success('Departemen dipindahkan ke Recycle Bin.');
+          if (popupDeptId === dept.id) setPopupDeptId(null);
           await fetchHierarchy();
           if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('admin:refresh-counts'));
         } catch (err) {
@@ -492,6 +442,7 @@ export default function AdminProductCategoriesPage() {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Gagal menghapus jenis produk.');
           toast.success('Jenis produk dipindahkan ke Recycle Bin.');
+          if (popupJenisId === jenis.id) setPopupJenisId(null);
           await fetchHierarchy();
           if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('admin:refresh-counts'));
         } catch (err) {
@@ -533,9 +484,7 @@ export default function AdminProductCategoriesPage() {
     );
   }
 
-  const modalJenisOptions = formState.departmentId
-    ? allJenis.filter((j) => j.departmentId === formState.departmentId)
-    : allJenis;
+  const allJenisOfActiveDept = activePopupDept?.subCategories || [];
 
   return (
     <div className={dashboardStyles.dashboardWrapper}>
@@ -553,11 +502,6 @@ export default function AdminProductCategoriesPage() {
               </svg>
               Daftar Produk
             </Link>
-            {departments.length > 0 && (
-              <button type="button" onClick={handleToggleExpandAll} className={dashboardStyles.outlineBtn}>
-                {areAllExpanded ? 'Tutup Semua' : 'Buka Semua'}
-              </button>
-            )}
             {canCreate && (
               <button type="button" onClick={openCreateDept} className={dashboardStyles.primaryBtn}>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -570,7 +514,7 @@ export default function AdminProductCategoriesPage() {
           </div>
         </div>
 
-        {/* Search & Filter Toolbar */}
+        {/* Search & Filter Bar */}
         <div className={dashboardStyles.controlBar}>
           <div className={dashboardStyles.searchBox}>
             <svg className={dashboardStyles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -579,13 +523,12 @@ export default function AdminProductCategoriesPage() {
             </svg>
             <input
               type="text"
-              placeholder={`Cari dari ${totalCounts.departments} departemen, ${totalCounts.jenis} jenis, atau ${totalCounts.subCats} sub-kategori...`}
+              placeholder="Cari nama atau slug departemen..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className={dashboardStyles.searchInput}
             />
           </div>
-
           <div className={dashboardStyles.filterGroup}>
             <select
               value={deptTypeFilter}
@@ -600,23 +543,23 @@ export default function AdminProductCategoriesPage() {
           </div>
         </div>
 
-        {/* Hierarchical Tree-Table */}
+        {/* Compact Tabel Departemen (Tingkat 1) */}
         {isLoading ? (
           <div className={`${dashboardStyles.tableCard} ${styles.emptyCard}`}>
-            <p className={styles.emptyDesc}>Memuat struktur hierarki produk...</p>
+            <p className={styles.emptyDesc}>Memuat daftar departemen...</p>
           </div>
-        ) : filteredTree.length === 0 ? (
+        ) : filteredDepartments.length === 0 ? (
           <div className={`${dashboardStyles.tableCard} ${styles.emptyCard}`}>
             <svg className={styles.emptyIcon} width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
             </svg>
             <h3 className={styles.emptyTitle}>
-              {search || deptTypeFilter !== 'all' ? 'Data Tidak Ditemukan' : 'Belum Ada Departemen'}
+              {search || deptTypeFilter !== 'all' ? 'Departemen Tidak Ditemukan' : 'Belum Ada Departemen'}
             </h3>
             <p className={styles.emptyDesc}>
               {search || deptTypeFilter !== 'all'
-                ? 'Tidak ada departemen, jenis, atau sub-kategori yang cocok dengan pencarian Anda.'
-                : 'Tambahkan departemen utama terlebih dahulu untuk menyusun Jenis dan Sub-Kategori produk.'}
+                ? 'Tidak ada departemen yang cocok dengan filter saat ini.'
+                : 'Tambahkan departemen utama terlebih dahulu (mis. Ikan Hias, Peralatan & Aquarium, Pakan & Obat).'}
             </p>
             {canCreate && !search && deptTypeFilter === 'all' && (
               <button type="button" onClick={openCreateDept} className={dashboardStyles.primaryBtn}>
@@ -625,94 +568,253 @@ export default function AdminProductCategoriesPage() {
             )}
           </div>
         ) : (
-          <div className={`${dashboardStyles.tableCard} ${styles.treeTableWrap}`}>
+          <div className={dashboardStyles.tableCard}>
             <table className={dashboardStyles.dataTable}>
               <thead>
                 <tr>
-                  <th>Struktur Hierarki (Departemen → Jenis → Sub-Kategori)</th>
+                  <th className={dashboardStyles.thIndex}>No.</th>
+                  <th>Departemen</th>
                   <th className={dashboardStyles.hideOnMobile}>Slug</th>
-                  <th>Tipe / Tingkat</th>
-                  <th>Produk</th>
-                  <th className={styles.thRight}>Kelola &amp; Aksi</th>
+                  <th>Tipe</th>
+                  <th>Jenis / Kategori</th>
+                  <th className={dashboardStyles.hideOnMobile}>Produk</th>
+                  <th className={styles.thRight}>Aksi</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredTree.map((dept) => {
-                  const isDeptOpen = dept.forceExpand || expandedDeptIds.has(dept.id);
-                  const jenisList = dept.subCategories || [];
+                {filteredDepartments.map((dept, index) => (
+                  <tr
+                    key={dept.id}
+                    className={styles.deptRowClickable}
+                    onClick={() => openDeptPopup(dept.id)}
+                  >
+                    <td className={dashboardStyles.tdIndex}>{index + 1}</td>
+                    <td>
+                      <div className={styles.itemIdentity}>
+                        <div className={styles.itemThumb}>
+                          <Image
+                            src={getDepartmentIcon(dept.slug, dept.isLiveFish, dept.icon)}
+                            width={22}
+                            height={22}
+                            unoptimized
+                            alt=""
+                            className={styles.itemThumbImg}
+                          />
+                        </div>
+                        <div className={styles.itemNameBlock}>
+                          <span className={styles.itemName}>{dept.name}</span>
+                          {dept.description && <span className={styles.itemDesc}>{dept.description}</span>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className={dashboardStyles.hideOnMobile}>
+                      <span className={styles.slugCode}>{dept.slug}</span>
+                    </td>
+                    <td>
+                      <span className={dept.isLiveFish ? dashboardStyles.cellTagLive : dashboardStyles.cellTagGoods}>
+                        {dept.isLiveFish ? 'Ikan Hidup' : 'Barang Kering'}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={styles.openPopupBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openDeptPopup(dept.id);
+                        }}
+                        title={`Kelola jenis di departemen ${dept.name}`}
+                      >
+                        <span>{dept.subCategories?.length || 0} Jenis</span>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                          <polyline points="9 18 15 12 9 6" />
+                        </svg>
+                      </button>
+                    </td>
+                    <td className={dashboardStyles.hideOnMobile}>
+                      <span className={styles.countPill}>{dept._count?.products || 0}</span>
+                    </td>
+                    <td>
+                      <div className={`${dashboardStyles.actionGroup} ${styles.actionsRight}`}>
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            onClick={(e) => openEditModal('department', dept, e)}
+                            className={dashboardStyles.iconBtn}
+                            title="Edit departemen"
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                            </svg>
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={(e) => askDeleteDept(dept, e)}
+                            className={`${dashboardStyles.iconBtn} ${dashboardStyles.iconBtnDanger}`}
+                            title="Hapus departemen"
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
-                  return (
-                    <Fragment key={dept.id}>
-                      {/* LEVEL 1: DEPARTEMEN */}
-                      <tr className={styles.treeRowDept} onClick={() => toggleDept(dept.id)}>
+      {/* POPUP TINGKAT 2: JENIS / KATEGORI */}
+      {activePopupDept && (
+        <div
+          className={styles.backdropTier2}
+          onClick={() => {
+            setPopupDeptId(null);
+            setPopupJenisId(null);
+          }}
+        >
+          <div
+            className={styles.listModalContainer}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Jenis produk di ${activePopupDept.name}`}
+          >
+            <div className={styles.listModalHeader}>
+              <div className={styles.listModalHeaderLeft}>
+                <span className={styles.modalEyebrow}>Departemen: {activePopupDept.name}</span>
+                <h2 className={styles.listModalTitle}>Jenis / Kategori</h2>
+              </div>
+              <div className={styles.listModalHeaderActions}>
+                {canCreate && (
+                  <button type="button" onClick={openCreateJenis} className={dashboardStyles.primaryBtn}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                    Tambah Jenis
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.modalCloseBtn}
+                  onClick={() => setPopupDeptId(null)}
+                  aria-label="Tutup popup jenis"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className={styles.listModalToolbar}>
+              <div className={dashboardStyles.searchBox}>
+                <svg className={dashboardStyles.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="text"
+                  placeholder={`Cari jenis di ${activePopupDept.name}...`}
+                  value={jenisSearch}
+                  onChange={(e) => setJenisSearch(e.target.value)}
+                  className={dashboardStyles.searchInput}
+                />
+              </div>
+            </div>
+
+            <div className={styles.listModalBody}>
+              {filteredPopupJenis.length === 0 ? (
+                <div className={styles.emptyCard}>
+                  <h3 className={styles.emptyTitle}>
+                    {jenisSearch ? 'Jenis Tidak Ditemukan' : `Belum Ada Jenis di ${activePopupDept.name}`}
+                  </h3>
+                  <p className={styles.emptyDesc}>
+                    {jenisSearch
+                      ? 'Tidak ada jenis produk yang cocok dengan pencarian Anda.'
+                      : 'Tambahkan jenis produk seperti Cupang (Betta), Channa, Guppy, atau Soliter.'}
+                  </p>
+                  {canCreate && !jenisSearch && (
+                    <button type="button" onClick={openCreateJenis} className={dashboardStyles.primaryBtn}>
+                      Tambah Jenis Pertama
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <table className={dashboardStyles.dataTable}>
+                  <thead>
+                    <tr>
+                      <th className={dashboardStyles.thIndex}>No.</th>
+                      <th>Jenis / Kategori</th>
+                      <th className={dashboardStyles.hideOnMobile}>Slug</th>
+                      <th>Sub-Kategori</th>
+                      <th className={dashboardStyles.hideOnMobile}>Produk</th>
+                      <th className={styles.thRight}>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPopupJenis.map((jenis, index) => (
+                      <tr
+                        key={jenis.id}
+                        className={styles.deptRowClickable}
+                        onClick={(e) => openJenisPopup(jenis.id, e)}
+                      >
+                        <td className={dashboardStyles.tdIndex}>{index + 1}</td>
                         <td>
-                          <div className={styles.treeCellL1}>
-                            <button
-                              type="button"
-                              className={`${styles.expandBtn} ${isDeptOpen ? styles.expandBtnOpen : ''}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleDept(dept.id);
-                              }}
-                              aria-label={isDeptOpen ? `Tutup ${dept.name}` : `Buka ${dept.name}`}
-                              aria-expanded={isDeptOpen}
-                            >
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-                                <polyline points="9 18 15 12 9 6" />
-                              </svg>
-                            </button>
-                            <div className={styles.itemThumb}>
+                          <div className={styles.itemIdentity}>
+                            <div className={styles.itemThumbSmall}>
                               <Image
-                                src={getDepartmentIcon(dept.slug, dept.isLiveFish, dept.icon)}
-                                width={20}
-                                height={20}
+                                src={getSubCategoryDefaultIcon(jenis.slug, jenis.name, jenis.image)}
+                                width={18}
+                                height={18}
                                 unoptimized
                                 alt=""
                                 className={styles.itemThumbImg}
                               />
                             </div>
                             <div className={styles.itemNameBlock}>
-                              <div className={styles.itemTitleRow}>
-                                <span className={styles.itemNameDept}>{dept.name}</span>
-                                <span className={styles.tierPillL1}>Departemen</span>
-                              </div>
-                              {dept.description && <span className={styles.itemDesc}>{dept.description}</span>}
+                              <span className={styles.itemName}>{jenis.name}</span>
+                              {jenis.description && <span className={styles.itemDesc}>{jenis.description}</span>}
                             </div>
                           </div>
                         </td>
                         <td className={dashboardStyles.hideOnMobile}>
-                          <span className={styles.slugCode}>{dept.slug}</span>
+                          <span className={styles.slugCode}>{jenis.slug}</span>
                         </td>
                         <td>
-                          <span className={dept.isLiveFish ? dashboardStyles.cellTagLive : dashboardStyles.cellTagGoods}>
-                            {dept.isLiveFish ? 'Ikan Hidup' : 'Barang Kering'}
-                          </span>
+                          <button
+                            type="button"
+                            className={styles.openPopupBtn}
+                            onClick={(e) => openJenisPopup(jenis.id, e)}
+                            title={`Kelola sub-kategori di ${jenis.name}`}
+                          >
+                            <span>{jenis.categories?.length || 0} Sub-Kategori</span>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                              <polyline points="9 18 15 12 9 6" />
+                            </svg>
+                          </button>
                         </td>
-                        <td>
-                          <span className={styles.countPill}>{dept._count?.products || 0}</span>
+                        <td className={dashboardStyles.hideOnMobile}>
+                          <span className={styles.countPill}>{jenis._count?.products || 0}</span>
                         </td>
                         <td>
                           <div className={`${dashboardStyles.actionGroup} ${styles.actionsRight}`}>
-                            {canCreate && (
-                              <button
-                                type="button"
-                                className={styles.addChildBtn}
-                                onClick={(e) => openCreateJenis(dept, e)}
-                                title={`Tambah Jenis di bawah ${dept.name}`}
-                              >
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <line x1="12" y1="5" x2="12" y2="19" />
-                                  <line x1="5" y1="12" x2="19" y2="12" />
-                                </svg>
-                                Jenis
-                              </button>
-                            )}
                             {canUpdate && (
                               <button
                                 type="button"
-                                onClick={(e) => openEditModal('department', dept, '', e)}
+                                onClick={(e) => openEditModal('jenis', jenis, e)}
                                 className={dashboardStyles.iconBtn}
-                                title="Edit departemen"
+                                title="Edit jenis produk"
                               >
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                   <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -723,9 +825,9 @@ export default function AdminProductCategoriesPage() {
                             {canDelete && (
                               <button
                                 type="button"
-                                onClick={(e) => askDeleteDept(dept, e)}
+                                onClick={(e) => askDeleteJenis(jenis, e)}
                                 className={`${dashboardStyles.iconBtn} ${dashboardStyles.iconBtnDanger}`}
-                                title="Hapus departemen"
+                                title="Hapus jenis produk"
                               >
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                   <polyline points="3 6 5 6 21 6" />
@@ -736,223 +838,187 @@ export default function AdminProductCategoriesPage() {
                           </div>
                         </td>
                       </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
 
-                      {/* LEVEL 2: JENIS / KATEGORI */}
-                      {isDeptOpen && jenisList.length === 0 && (
-                        <tr className={styles.treeEmptyChildRow}>
-                          <td colSpan={5}>
-                            <div className={`${styles.treeCellL2} ${styles.treeEmptyChildBox}`}>
-                              <span>Belum ada jenis produk di departemen {dept.name}.</span>
-                              {canCreate && (
-                                <button type="button" className={styles.addChildBtn} onClick={(e) => openCreateJenis(dept, e)}>
-                                  + Tambah Jenis Pertama
-                                </button>
+            <div className={styles.listModalFooter}>
+              <button type="button" className={dashboardStyles.outlineBtn} onClick={() => setPopupDeptId(null)}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP TINGKAT 3: SUB-KATEGORI */}
+      {activePopupDept && activePopupJenis && (
+        <div
+          className={styles.backdropTier3}
+          onClick={() => setPopupJenisId(null)}
+        >
+          <div
+            className={`${styles.listModalContainer} ${styles.listModalContainerNarrow}`}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Sub-kategori di ${activePopupJenis.name}`}
+          >
+            <div className={styles.listModalHeader}>
+              <div className={styles.listModalHeaderLeft}>
+                <span className={styles.modalEyebrow}>
+                  {activePopupDept.name} › {activePopupJenis.name}
+                </span>
+                <h2 className={styles.listModalTitle}>Sub-Kategori</h2>
+              </div>
+              <div className={styles.listModalHeaderActions}>
+                {canCreate && (
+                  <button type="button" onClick={openCreateSubCategory} className={dashboardStyles.primaryBtn}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                    Tambah Sub-Kategori
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.modalCloseBtn}
+                  onClick={() => setPopupJenisId(null)}
+                  aria-label="Tutup popup sub-kategori"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className={styles.listModalToolbar}>
+              <div className={dashboardStyles.searchBox}>
+                <svg className={dashboardStyles.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="text"
+                  placeholder={`Cari sub-kategori di ${activePopupJenis.name} (mis. Plakat, Halfmoon)...`}
+                  value={subCatSearch}
+                  onChange={(e) => setSubCatSearch(e.target.value)}
+                  className={dashboardStyles.searchInput}
+                />
+              </div>
+            </div>
+
+            <div className={styles.listModalBody}>
+              {filteredPopupSubCats.length === 0 ? (
+                <div className={styles.emptyCard}>
+                  <h3 className={styles.emptyTitle}>
+                    {subCatSearch ? 'Sub-Kategori Tidak Ditemukan' : `Belum Ada Sub-Kategori di ${activePopupJenis.name}`}
+                  </h3>
+                  <p className={styles.emptyDesc}>
+                    {subCatSearch
+                      ? 'Tidak ada sub-kategori yang cocok dengan pencarian Anda.'
+                      : 'Tambahkan sub-kategori seperti Plakat, Halfmoon, Crowntail, atau Giant.'}
+                  </p>
+                  {canCreate && !subCatSearch && (
+                    <button type="button" onClick={openCreateSubCategory} className={dashboardStyles.primaryBtn}>
+                      Tambah Sub-Kategori Pertama
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <table className={dashboardStyles.dataTable}>
+                  <thead>
+                    <tr>
+                      <th className={dashboardStyles.thIndex}>No.</th>
+                      <th>Sub-Kategori</th>
+                      <th className={dashboardStyles.hideOnMobile}>Slug</th>
+                      <th>Produk</th>
+                      <th className={styles.thRight}>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPopupSubCats.map((cat, index) => (
+                      <tr key={cat.id}>
+                        <td className={dashboardStyles.tdIndex}>{index + 1}</td>
+                        <td>
+                          <div className={styles.itemIdentity}>
+                            <div className={styles.itemThumbSmall}>
+                              {cat.image ? (
+                                <Image src={cat.image} width={18} height={18} unoptimized alt="" className={styles.itemThumbImg} />
+                              ) : (
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                                  <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                                  <line x1="7" y1="7" x2="7.01" y2="7" />
+                                </svg>
                               )}
                             </div>
-                          </td>
-                        </tr>
-                      )}
+                            <div className={styles.itemNameBlock}>
+                              <span className={styles.itemName}>{cat.name}</span>
+                              {cat.description && <span className={styles.itemDesc}>{cat.description}</span>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className={dashboardStyles.hideOnMobile}>
+                          <span className={styles.slugCode}>{cat.slug}</span>
+                        </td>
+                        <td>
+                          <span className={styles.countPill}>{cat._count?.products || 0}</span>
+                        </td>
+                        <td>
+                          <div className={`${dashboardStyles.actionGroup} ${styles.actionsRight}`}>
+                            {canUpdate && (
+                              <button
+                                type="button"
+                                onClick={(e) => openEditModal('subcategory', cat, e)}
+                                className={dashboardStyles.iconBtn}
+                                title="Edit sub-kategori"
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                </svg>
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => askDeleteSubCategory(cat)}
+                                className={`${dashboardStyles.iconBtn} ${dashboardStyles.iconBtnDanger}`}
+                                title="Hapus sub-kategori"
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
 
-                      {isDeptOpen &&
-                        jenisList.map((jenis) => {
-                          const isJenisOpen = jenis.forceExpand || expandedJenisIds.has(jenis.id);
-                          const subCatList = jenis.categories || [];
-
-                          return (
-                            <Fragment key={jenis.id}>
-                              <tr className={styles.treeRowJenis} onClick={() => toggleJenis(jenis.id)}>
-                                <td>
-                                  <div className={styles.treeCellL2}>
-                                    <span className={styles.treeConnector} aria-hidden="true" />
-                                    <button
-                                      type="button"
-                                      className={`${styles.expandBtn} ${isJenisOpen ? styles.expandBtnOpen : ''}`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleJenis(jenis.id);
-                                      }}
-                                      aria-label={isJenisOpen ? `Tutup ${jenis.name}` : `Buka ${jenis.name}`}
-                                      aria-expanded={isJenisOpen}
-                                    >
-                                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-                                        <polyline points="9 18 15 12 9 6" />
-                                      </svg>
-                                    </button>
-                                    <div className={styles.itemThumbSmall}>
-                                      <Image
-                                        src={getSubCategoryDefaultIcon(jenis.slug, jenis.name, jenis.image)}
-                                        width={18}
-                                        height={18}
-                                        unoptimized
-                                        alt=""
-                                        className={styles.itemThumbImg}
-                                      />
-                                    </div>
-                                    <div className={styles.itemNameBlock}>
-                                      <div className={styles.itemTitleRow}>
-                                        <span className={styles.itemNameJenis}>{jenis.name}</span>
-                                        <span className={styles.tierPillL2}>Jenis ({subCatList.length})</span>
-                                      </div>
-                                      {jenis.description && <span className={styles.itemDesc}>{jenis.description}</span>}
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className={dashboardStyles.hideOnMobile}>
-                                  <span className={styles.slugCode}>{jenis.slug}</span>
-                                </td>
-                                <td>
-                                  <span className={styles.tierPillL2}>Tingkat 2</span>
-                                </td>
-                                <td>
-                                  <span className={styles.countPill}>{jenis._count?.products || 0}</span>
-                                </td>
-                                <td>
-                                  <div className={`${dashboardStyles.actionGroup} ${styles.actionsRight}`}>
-                                    {canCreate && (
-                                      <button
-                                        type="button"
-                                        className={styles.addChildBtn}
-                                        onClick={(e) => openCreateSubCategory(jenis, dept.id, e)}
-                                        title={`Tambah Sub-Kategori di bawah ${jenis.name}`}
-                                      >
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                          <line x1="12" y1="5" x2="12" y2="19" />
-                                          <line x1="5" y1="12" x2="19" y2="12" />
-                                        </svg>
-                                        Sub-Kategori
-                                      </button>
-                                    )}
-                                    {canUpdate && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => openEditModal('jenis', jenis, dept.id, e)}
-                                        className={dashboardStyles.iconBtn}
-                                        title="Edit jenis"
-                                      >
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                                        </svg>
-                                      </button>
-                                    )}
-                                    {canDelete && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => askDeleteJenis(jenis, e)}
-                                        className={`${dashboardStyles.iconBtn} ${dashboardStyles.iconBtnDanger}`}
-                                        title="Hapus jenis"
-                                      >
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                          <polyline points="3 6 5 6 21 6" />
-                                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                        </svg>
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-
-                              {/* LEVEL 3: SUB-KATEGORI */}
-                              {isJenisOpen && subCatList.length === 0 && (
-                                <tr className={styles.treeEmptyChildRow}>
-                                  <td colSpan={5}>
-                                    <div className={`${styles.treeCellL3} ${styles.treeEmptyChildBox}`}>
-                                      <span>Belum ada sub-kategori di jenis {jenis.name}.</span>
-                                      {canCreate && (
-                                        <button
-                                          type="button"
-                                          className={styles.addChildBtn}
-                                          onClick={(e) => openCreateSubCategory(jenis, dept.id, e)}
-                                        >
-                                          + Tambah Sub-Kategori
-                                        </button>
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              )}
-
-                              {isJenisOpen &&
-                                subCatList.map((cat) => (
-                                  <tr key={cat.id} className={styles.treeRowSubCat}>
-                                    <td>
-                                      <div className={styles.treeCellL3}>
-                                        <span className={styles.treeConnector} aria-hidden="true" />
-                                        <div className={styles.itemThumbSmall}>
-                                          {cat.image ? (
-                                            <Image src={cat.image} width={18} height={18} unoptimized alt="" className={styles.itemThumbImg} />
-                                          ) : (
-                                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                                              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                                              <line x1="7" y1="7" x2="7.01" y2="7" />
-                                            </svg>
-                                          )}
-                                        </div>
-                                        <div className={styles.itemNameBlock}>
-                                          <div className={styles.itemTitleRow}>
-                                            <span className={styles.itemNameSubCat}>{cat.name}</span>
-                                          </div>
-                                          {cat.description && <span className={styles.itemDesc}>{cat.description}</span>}
-                                        </div>
-                                      </div>
-                                    </td>
-                                    <td className={dashboardStyles.hideOnMobile}>
-                                      <span className={styles.slugCode}>{cat.slug}</span>
-                                    </td>
-                                    <td>
-                                      <span className={styles.tierPillL3}>Sub-Kategori</span>
-                                    </td>
-                                    <td>
-                                      <span className={styles.countPill}>{cat._count?.products || 0}</span>
-                                    </td>
-                                    <td>
-                                      <div className={`${dashboardStyles.actionGroup} ${styles.actionsRight}`}>
-                                        {canUpdate && (
-                                          <button
-                                            type="button"
-                                            onClick={() => openEditModal('subcategory', cat, dept.id)}
-                                            className={dashboardStyles.iconBtn}
-                                            title="Edit sub-kategori"
-                                          >
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                                            </svg>
-                                          </button>
-                                        )}
-                                        {canDelete && (
-                                          <button
-                                            type="button"
-                                            onClick={() => askDeleteSubCategory(cat)}
-                                            className={`${dashboardStyles.iconBtn} ${dashboardStyles.iconBtnDanger}`}
-                                            title="Hapus sub-kategori"
-                                          >
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                              <polyline points="3 6 5 6 21 6" />
-                                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                            </svg>
-                                          </button>
-                                        )}
-                                      </div>
-                                    </td>
-                                  </tr>
-                                ))}
-                            </Fragment>
-                          );
-                        })}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className={styles.listModalFooter}>
+              <button type="button" className={dashboardStyles.outlineBtn} onClick={() => setPopupJenisId(null)}>
+                Kembali ke {activePopupDept.name}
+              </button>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Create / Edit Modal */}
+      {/* POPUP FORM TAMBAH / EDIT */}
       {modalState.open && (
-        <div className={dashboardStyles.modalBackdrop} onClick={closeModal}>
-          <div className={dashboardStyles.modalContainer} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className={styles.backdropForm} onClick={closeFormModal}>
+          <div className={styles.formModalContainer} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className={styles.modalHeaderRow}>
               <div>
                 <span className={styles.modalEyebrow}>
@@ -967,12 +1033,12 @@ export default function AdminProductCategoriesPage() {
                     ? modalState.tier === 'department'
                       ? 'Tambah Departemen Baru'
                       : modalState.tier === 'jenis'
-                      ? 'Tambah Jenis Produk Baru'
+                      ? 'Tambah Jenis Baru'
                       : 'Tambah Sub-Kategori Baru'
                     : `Edit ${modalState.item?.name || ''}`}
                 </h3>
               </div>
-              <button type="button" className={styles.modalCloseBtn} onClick={closeModal} aria-label="Tutup modal">
+              <button type="button" className={styles.modalCloseBtn} onClick={closeFormModal} aria-label="Tutup form">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
@@ -1001,46 +1067,21 @@ export default function AdminProductCategoriesPage() {
               )}
 
               {modalState.tier === 'subcategory' && (
-                <div className={styles.modalTwoCol}>
-                  <div>
-                    <label className={dashboardStyles.formLabel}>Departemen</label>
-                    <select
-                      className={dashboardStyles.formInput}
-                      value={formState.departmentId}
-                      onChange={(e) => {
-                        const dId = e.target.value;
-                        const nextJenis = allJenis.filter((j) => !dId || j.departmentId === dId);
-                        setFormState((prev) => ({
-                          ...prev,
-                          departmentId: dId,
-                          subCategoryId: nextJenis[0]?.id || '',
-                        }));
-                      }}
-                    >
-                      <option value="">Semua Departemen</option>
-                      {departments.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className={dashboardStyles.formLabel}>Jenis Induk *</label>
-                    <select
-                      className={dashboardStyles.formInput}
-                      value={formState.subCategoryId}
-                      onChange={(e) => setFormState((prev) => ({ ...prev, subCategoryId: e.target.value }))}
-                      required
-                    >
-                      <option value="" disabled>-- Pilih Jenis --</option>
-                      {modalJenisOptions.map((j) => (
-                        <option key={j.id} value={j.id}>
-                          {j.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div>
+                  <label className={dashboardStyles.formLabel}>Jenis Induk *</label>
+                  <select
+                    className={dashboardStyles.formInput}
+                    value={formState.subCategoryId}
+                    onChange={(e) => setFormState((prev) => ({ ...prev, subCategoryId: e.target.value }))}
+                    required
+                  >
+                    <option value="" disabled>-- Pilih Jenis --</option>
+                    {allJenisOfActiveDept.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 
@@ -1170,7 +1211,7 @@ export default function AdminProductCategoriesPage() {
               )}
 
               <div className={styles.modalFooterActions}>
-                <button type="button" onClick={closeModal} className={dashboardStyles.outlineBtn}>
+                <button type="button" onClick={closeFormModal} className={dashboardStyles.outlineBtn}>
                   Batal
                 </button>
                 <button type="submit" disabled={isSubmitting} className={dashboardStyles.primaryBtn}>
