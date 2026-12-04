@@ -23,6 +23,7 @@ export default function TasksBottomNav({
   canViewProgram = false,
   canViewPonds = false,
   canViewRacks = false,
+  canViewBoard = true,
   onChangeFarmSection,
   onChangeFarmSubTab,
   onReturnToBoard,
@@ -375,27 +376,33 @@ export default function TasksBottomNav({
     return null;
   }
 
-  // 4. Di menu lain (Laporan, Packing, dll.) — mobile only return
+  // 4. Di menu lain (Ringkasan Home, Grafik, Laporan, Packing, dll.) — mobile only quick actions
   return (
     <nav
       className={`${styles.bottomNavContainer} ${styles.bottomNavMobileOnly}`}
       aria-label="Navigasi cepat mobile"
     >
-      <div className={`${styles.bottomNavDock} ${styles.bottomNavDock2}`}>
-        <button
-          type="button"
-          onClick={onReturnToBoard}
-          className={styles.bottomNavItem}
-        >
-          <span className={styles.bottomNavIconWrap}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <path d="M8 7v10" />
-              <path d="M16 7v6" />
-            </svg>
-          </span>
-          <span className={styles.bottomNavLabel}>Board Tugas</span>
-        </button>
+      <div
+        className={`${styles.bottomNavDock} ${
+          canViewBoard ? styles.bottomNavDock2 : styles.bottomNavDock1
+        }`}
+      >
+        {canViewBoard && (
+          <button
+            type="button"
+            onClick={onReturnToBoard}
+            className={styles.bottomNavItem}
+          >
+            <span className={styles.bottomNavIconWrap}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M8 7v10" />
+                <path d="M16 7v6" />
+              </svg>
+            </span>
+            <span className={styles.bottomNavLabel}>Board Tugas</span>
+          </button>
+        )}
 
         <button
           type="button"

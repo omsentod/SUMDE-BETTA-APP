@@ -32,7 +32,9 @@ function TaskDetailPageInner() {
       ? '/tasks?tab=manage'
       : fromParam === 'reports'
       ? '/tasks?tab=reports'
-      : '/tasks';
+      : fromParam === 'board'
+      ? '/tasks?tab=tasks'
+      : '/tasks?tab=tasks';
 
   const isAdmin = currentUser?.role === 'admin';
   const canUpdate = isAdmin || canUser(currentUser, 'tasks:update');

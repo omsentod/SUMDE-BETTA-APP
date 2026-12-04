@@ -49,8 +49,10 @@ export function buildLogSnapshotData(task, logDate, actorUserId = null) {
     task.assignedInitial ||
     task.assignedTo?.initial ||
     computeInitials(assignedName);
-  const assignedAvatarUrl =
+  const rawAvatarUrl =
     primary?.avatarUrl ?? task.assignedAvatarUrl ?? task.assignedTo?.avatarUrl ?? null;
+  const assignedAvatarUrl =
+    typeof rawAvatarUrl === 'string' && rawAvatarUrl.trim() ? rawAvatarUrl : null;
   const assignedId =
     (primary?.id && primary.id !== 'staff-custom' ? primary.id : null) ??
     task.assignedId ??

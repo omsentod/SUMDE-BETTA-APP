@@ -181,11 +181,20 @@ export function extractAssignedUsersFromRecord(row, avatarMap = null) {
     row?.assignedRole || row?.assignedTo?.roleLabel || row?.assignedTo?.role || 'Staf Farm';
   const fallbackPrimaryInitial =
     row?.assignedInitial || row?.assignedTo?.initial || computeInitials(fallbackPrimaryName);
+  const isRealPrimaryId =
+    Boolean(fallbackPrimaryId) && !String(fallbackPrimaryId).startsWith('staff-');
+  const livePrimaryAvatar =
+    isRealPrimaryId && avatarMap && avatarMap.has(fallbackPrimaryId)
+      ? avatarMap.get(fallbackPrimaryId)
+      : undefined;
+  const rawFallbackAvatar =
+    livePrimaryAvatar !== undefined
+      ? livePrimaryAvatar
+      : row?.assignedAvatarUrl ?? row?.assignedTo?.avatarUrl ?? null;
   const fallbackPrimaryAvatar =
-    (fallbackPrimaryId && !String(fallbackPrimaryId).startsWith('staff-') && avatarMap?.get(fallbackPrimaryId)) ??
-    row?.assignedAvatarUrl ??
-    row?.assignedTo?.avatarUrl ??
-    null;
+    typeof rawFallbackAvatar === 'string' && rawFallbackAvatar.trim()
+      ? rawFallbackAvatar
+      : null;
 
   const rawList = Array.isArray(row?.assignedUsersJson)
     ? row.assignedUsersJson
@@ -205,10 +214,12 @@ export function extractAssignedUsersFromRecord(row, avatarMap = null) {
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
 
-      const liveAvatar =
+      const rawItemAvatar =
         id && !id.startsWith('staff-') && avatarMap && avatarMap.has(id)
           ? avatarMap.get(id)
           : item.avatarUrl ?? null;
+      const liveAvatar =
+        typeof rawItemAvatar === 'string' && rawItemAvatar.trim() ? rawItemAvatar : null;
 
       cleaned.push({
         id,

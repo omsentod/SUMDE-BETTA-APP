@@ -5265,6 +5265,10 @@
 /* --------------------------------------------------------------------------
    23. Bottom Nav Variants & Contextual Behavior
    -------------------------------------------------------------------------- */
+.bottomNavDock1 {
+  grid-template-columns: 1fr;
+}
+
 .bottomNavDock2 {
   grid-template-columns: repeat(2, 1fr);
 }

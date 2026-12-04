@@ -13,7 +13,6 @@ import { applyRoleColorRef } from '@/lib/taskConstants';
 import {
   filterTasksForToday,
   formatWibCompactDate,
-  formatWibDisplayDate,
   toWibDateKey,
 } from '@/lib/taskDates';
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
@@ -31,6 +30,7 @@ import TasksBottomNav from './TasksBottomNav';
 import ScheduleTimelineView from './ScheduleTimelineView';
 import ManagementModule from './ManagementModule';
 import TaskReportsModule from './TaskReportsModule';
+import TaskHomeSummary from './TaskHomeSummary';
 import TasksOverviewModule from './TasksOverviewModule';
 import PackingModule from './PackingModule';
 import BreedingModule from './BreedingModule';
@@ -114,13 +114,13 @@ function TasksPageContent() {
   const canViewBreeding = canViewBreederSection || canViewGroomerSection;
   const canManageRoles = isAdmin || canUser(currentUser, 'roles:view');
 
-  // Navigation & Workspace State
+  // Navigation & Workspace State ('home' is the default landing page for all /tasks users)
   const [requestedTab, setRequestedTab] = useState(() => {
     const tab = searchParams.get('tab');
-    return ['overview', 'tasks', 'manage', 'reports', 'packing', 'breeding'].includes(tab)
+    return ['home', 'overview', 'tasks', 'manage', 'reports', 'packing', 'breeding'].includes(tab)
       ? tab
-      : 'tasks';
-  }); // 'overview' | 'tasks' | 'manage' | 'reports' | 'packing' | 'breeding'
+      : 'home';
+  }); // 'home' | 'overview' | 'tasks' | 'manage' | 'reports' | 'packing' | 'breeding'
   const [requestedFarmSection, setRequestedFarmSection] = useState(() => {
     const sec = searchParams.get('section');
     const sub = searchParams.get('subtab');
@@ -158,7 +158,7 @@ function TasksPageContent() {
     setIsSidebarOpen(false);
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (nextTab === 'tasks') {
+    if (nextTab === 'home') {
       params.delete('tab');
     } else {
       params.set('tab', nextTab);
@@ -239,17 +239,7 @@ function TasksPageContent() {
   );
 
   const activeTab = useMemo(() => {
-    const fallbackTab = canViewBoard
-      ? 'tasks'
-      : canViewOverview
-      ? 'overview'
-      : canViewBreeding
-      ? 'breeding'
-      : canViewPacking
-      ? 'packing'
-      : canViewReports
-      ? 'reports'
-      : 'tasks';
+    const fallbackTab = 'home';
 
     if (requestedTab === 'overview' && !canViewOverview) return fallbackTab;
     if (requestedTab === 'manage' && !canAccessManagement) return fallbackTab;
@@ -495,7 +485,14 @@ function TasksPageContent() {
   const handleOpenDetailTask = useCallback(
     (task) => {
       if (!task?.id) return;
-      const fromParam = activeTab === 'manage' ? '?from=manage' : activeTab === 'reports' ? '?from=reports' : '';
+      const fromParam =
+        activeTab === 'manage'
+          ? '?from=manage'
+          : activeTab === 'reports'
+          ? '?from=reports'
+          : activeTab === 'tasks'
+          ? '?from=board'
+          : '';
       router.push(`/tasks/${task.id}${fromParam}`);
     },
     [router, activeTab]
@@ -510,6 +507,7 @@ function TasksPageContent() {
       }
       const params = new URLSearchParams();
       if (activeTab === 'manage') params.set('from', 'manage');
+      else if (activeTab === 'tasks') params.set('from', 'board');
       const div = presets?.division || divisions[0]?.id || 'admin';
       if (div) params.set('division', div);
       if (presets?.priority) params.set('priority', presets.priority);
@@ -871,10 +869,6 @@ function TasksPageContent() {
     [canDragInCurrentView, draggingTaskId, kanbanGrouping, tasks, updateTaskFields]
   );
 
-  const todayDateLabel = useMemo(
-    () => formatWibDisplayDate(new Date(`${todayKey}T12:00:00Z`)),
-    [todayKey]
-  );
   const todayCompactDateLabel = useMemo(
     () => formatWibCompactDate(new Date(`${todayKey}T12:00:00Z`)),
     [todayKey]
@@ -1136,6 +1130,7 @@ function TasksPageContent() {
   };
 
   const activeTabSubheading = useMemo(() => {
+    if (activeTab === 'home') return 'RINGKASAN TASK';
     if (activeTab === 'overview') return 'GRAFIK & RINGKASAN';
     if (activeTab === 'manage') return 'MANAJEMEN TASK & SHIFT';
     if (activeTab === 'reports') return 'LAPORAN DIVISI & PIC';
@@ -1233,31 +1228,27 @@ function TasksPageContent() {
           }`}
         >
           <div className={styles.sidebarInner}>
-            {/* Section 1: Modul Utama */}
+            {/* Section 1: Manajemen Tugas */}
             <div className={styles.sidebarSection}>
-              <div className={styles.sidebarSectionTitle}>Modul Operasional</div>
+              <div className={styles.sidebarSectionTitle}>Manajemen Tugas</div>
               <div className={styles.sidebarNav}>
-                {canViewOverview && (
-                  <button
-                    type="button"
-                    className={`${styles.sidebarNavItem} ${
-                      activeTab === 'overview' ? styles.sidebarNavItemActive : ''
-                    }`}
-                    onClick={() => handleSelectTab('overview')}
-                  >
-                    <div className={styles.sidebarItemLeft}>
-                      <span className={styles.sidebarItemIcon}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M3 3v18h18" />
-                          <rect x="7" y="10" width="3" height="7" rx="0.5" />
-                          <rect x="12" y="6" width="3" height="11" rx="0.5" />
-                          <rect x="17" y="13" width="3" height="4" rx="0.5" />
-                        </svg>
-                      </span>
-                      <span className={styles.sidebarItemLabel}>Grafik &amp; Ringkasan</span>
-                    </div>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className={`${styles.sidebarNavItem} ${
+                    activeTab === 'home' ? styles.sidebarNavItemActive : ''
+                  }`}
+                  onClick={() => handleSelectTab('home')}
+                >
+                  <div className={styles.sidebarItemLeft}>
+                    <span className={styles.sidebarItemIcon}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9 11l3 3L22 4" />
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                      </svg>
+                    </span>
+                    <span className={styles.sidebarItemLabel}>Ringkasan Task</span>
+                  </div>
+                </button>
 
                 {canViewBoard && (
                   <button
@@ -1328,140 +1319,128 @@ function TasksPageContent() {
                   </button>
                 )}
 
-                {canViewPacking && (
+                {canViewOverview && (
                   <button
                     type="button"
                     className={`${styles.sidebarNavItem} ${
-                      activeTab === 'packing' ? styles.sidebarNavItemActive : ''
+                      activeTab === 'overview' ? styles.sidebarNavItemActive : ''
                     }`}
-                    onClick={() => handleSelectTab('packing')}
+                    onClick={() => handleSelectTab('overview')}
                   >
                     <div className={styles.sidebarItemLeft}>
                       <span className={styles.sidebarItemIcon}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                          <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                          <line x1="12" y1="22.08" x2="12" y2="12" />
+                          <path d="M3 3v18h18" />
+                          <rect x="7" y="10" width="3" height="7" rx="0.5" />
+                          <rect x="12" y="6" width="3" height="11" rx="0.5" />
+                          <rect x="17" y="13" width="3" height="4" rx="0.5" />
                         </svg>
                       </span>
-                      <span className={styles.sidebarItemLabel}>Kartu Stok Packing</span>
+                      <span className={styles.sidebarItemLabel}>Grafik &amp; Ringkasan</span>
                     </div>
                   </button>
                 )}
+              </div>
+            </div>
 
-                {canViewBreeding && (
-                  <div className={styles.sidebarGroupBlock}>
+            {/* Section 2: Inventaris & Kartu Stok */}
+            {(canViewPacking || canViewBreeding) && (
+              <div className={styles.sidebarSection}>
+                <div className={styles.sidebarSectionTitle}>Inventaris &amp; Kartu Stok</div>
+                <div className={styles.sidebarNav}>
+                  {canViewPacking && (
                     <button
                       type="button"
                       className={`${styles.sidebarNavItem} ${
-                        activeTab === 'breeding' ? styles.sidebarNavItemActive : ''
+                        activeTab === 'packing' ? styles.sidebarNavItemActive : ''
                       }`}
-                      aria-expanded={isFarmMenuOpen}
-                      onClick={() => setIsFarmMenuOpen((prev) => !prev)}
+                      onClick={() => handleSelectTab('packing')}
                     >
                       <div className={styles.sidebarItemLeft}>
                         <span className={styles.sidebarItemIcon}>
                           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="M8 12s1.5-2 4-2 4 2 4 2-1.5 2-4 2-4-2-4-2z" />
+                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                            <line x1="12" y1="22.08" x2="12" y2="12" />
                           </svg>
                         </span>
-                        <span className={styles.sidebarItemLabel}>Kartu Stok Ikan & Farm</span>
+                        <span className={styles.sidebarItemLabel}>Kartu Stok Packing</span>
                       </div>
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className={`${styles.sidebarChevron} ${
-                          isFarmMenuOpen ? styles.sidebarChevronOpen : ''
-                        }`}
-                        aria-hidden="true"
-                      >
-                        <polyline points="6 9 12 15 18 9" />
-                      </svg>
                     </button>
+                  )}
 
-                    {isFarmMenuOpen && (
-                      <div className={styles.sidebarSubNav}>
-                        {canViewBreederSection && (
-                          <button
-                            type="button"
-                            className={`${styles.sidebarSubItem} ${
-                              activeTab === 'breeding' && activeFarmSection === 'breeder'
-                                ? styles.sidebarSubItemActive
-                                : ''
-                            }`}
-                            onClick={() => handleSelectFarmSection('breeder')}
-                          >
-                            <span className={styles.sidebarItemLabel}>Breeder (Ember & Lubuk)</span>
-                          </button>
-                        )}
-                        {canViewGroomerSection && (
-                          <button
-                            type="button"
-                            className={`${styles.sidebarSubItem} ${
-                              activeTab === 'breeding' && activeFarmSection === 'groomer'
-                                ? styles.sidebarSubItemActive
-                                : ''
-                            }`}
-                            onClick={() => handleSelectFarmSection('groomer')}
-                          >
-                            <span className={styles.sidebarItemLabel}>Groomer (Rak & Katalog)</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
+                  {canViewBreeding && (
+                    <div className={styles.sidebarGroupBlock}>
+                      <button
+                        type="button"
+                        className={`${styles.sidebarNavItem} ${
+                          activeTab === 'breeding' ? styles.sidebarNavItemActive : ''
+                        }`}
+                        aria-expanded={isFarmMenuOpen}
+                        onClick={() => setIsFarmMenuOpen((prev) => !prev)}
+                      >
+                        <div className={styles.sidebarItemLeft}>
+                          <span className={styles.sidebarItemIcon}>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                              <circle cx="12" cy="12" r="10" />
+                              <path d="M8 12s1.5-2 4-2 4 2 4 2-1.5 2-4 2-4-2-4-2z" />
+                            </svg>
+                          </span>
+                          <span className={styles.sidebarItemLabel}>Kartu Stok Ikan &amp; Farm</span>
+                        </div>
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className={`${styles.sidebarChevron} ${
+                            isFarmMenuOpen ? styles.sidebarChevronOpen : ''
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
 
-            {/* Section 2: Ringkasan Hari Ini */}
-            <div className={styles.sidebarSection}>
-              <div className={styles.sidebarSectionHeaderRow}>
-                <div className={styles.sidebarSectionTitle}>Ringkasan Hari Ini</div>
+                      {isFarmMenuOpen && (
+                        <div className={styles.sidebarSubNav}>
+                          {canViewBreederSection && (
+                            <button
+                              type="button"
+                              className={`${styles.sidebarSubItem} ${
+                                activeTab === 'breeding' && activeFarmSection === 'breeder'
+                                  ? styles.sidebarSubItemActive
+                                  : ''
+                              }`}
+                              onClick={() => handleSelectFarmSection('breeder')}
+                            >
+                              <span className={styles.sidebarItemLabel}>Breeder (Ember &amp; Lubuk)</span>
+                            </button>
+                          )}
+                          {canViewGroomerSection && (
+                            <button
+                              type="button"
+                              className={`${styles.sidebarSubItem} ${
+                                activeTab === 'breeding' && activeFarmSection === 'groomer'
+                                  ? styles.sidebarSubItemActive
+                                  : ''
+                              }`}
+                              onClick={() => handleSelectFarmSection('groomer')}
+                            >
+                              <span className={styles.sidebarItemLabel}>Groomer (Rak &amp; Katalog)</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className={styles.sidebarSummaryCard}>
-                <div className={styles.summaryDateBanner}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" />
-                    <line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                  </svg>
-                  <span>{todayDateLabel}</span>
-                </div>
-                <div className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>Total Tugas</span>
-                  <span className={styles.summaryValue}>{totalCount}</span>
-                </div>
-                <div className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>Complete</span>
-                  <span className={styles.summaryValue}>{completedCount}</span>
-                </div>
-                {urgentCount > 0 && (
-                  <div className={styles.summaryItem}>
-                    <span className={styles.summaryLabel}>Urgent</span>
-                    <span className={styles.summaryValue}>{urgentCount}</span>
-                  </div>
-                )}
-                <div className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>Progres</span>
-                  <span className={styles.summaryValue}>{percentComplete}%</span>
-                </div>
-                <progress
-                  className={styles.summaryProgressBar}
-                  value={percentComplete}
-                  max={100}
-                  aria-label="Progres penyelesaian tugas hari ini"
-                />
-              </div>
-            </div>
+            )}
 
             {/* Section 3: Hak Akses (Admin & Role Managers only) */}
             {canManageRoles && (
@@ -2165,6 +2144,17 @@ function TasksPageContent() {
             />
           )}
 
+          {/* DEFAULT HOME TAB: RINGKASAN TASK BY STATUS & DATE RANGE */}
+          {activeTab === 'home' && (
+            <TaskHomeSummary
+              currentUserId={currentUserId}
+              todayKey={todayKey}
+              canViewBoard={canViewBoard}
+              onOpenBoard={() => handleSelectTab('tasks')}
+              onSessionExpired={emitSessionExpired}
+            />
+          )}
+
           {/* TAB 0: GRAFIK & RINGKASAN OPERASIONAL */}
           {activeTab === 'overview' && canViewOverview && (
             <TasksOverviewModule
@@ -2218,9 +2208,8 @@ function TasksPageContent() {
         canViewRacks={canViewRacks}
         onChangeFarmSection={handleSelectFarmSection}
         onChangeFarmSubTab={handleSelectFarmSubTab}
-        onReturnToBoard={() =>
-          handleSelectTab(canViewBoard ? 'tasks' : canViewOverview ? 'overview' : 'tasks')
-        }
+        canViewBoard={canViewBoard}
+        onReturnToBoard={() => handleSelectTab(canViewBoard ? 'tasks' : 'home')}
         onOpenSidebar={() => setIsSidebarOpen(true)}
         taskCount={inProgressCount}
         scheduleCount={shifts.length}

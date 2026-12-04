@@ -486,7 +486,7 @@ export default function TaskFormPageClient({ mode = 'create', taskId = null }) {
       ? '/tasks?tab=manage'
       : mode === 'edit' && taskId
       ? `/tasks/${taskId}`
-      : '/tasks';
+      : '/tasks?tab=tasks';
 
   const isAdmin = currentUser?.role === 'admin';
   const allowed =
