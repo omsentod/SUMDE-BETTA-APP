@@ -21,30 +21,36 @@
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
-    "ably": "^2.27.0",
+    "ably": "^2.30.0",
     "jose": "^6.2.4",
     "jszip": "^3.10.2",
-    "next": "^16.2.9",
-    "nodemailer": "^9.0.5",
+    "next": "^16.5.1",
+    "nodemailer": "^10.6.5",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "recharts": "^3.10.1",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "web-push": "^3.6.7",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.1.6",
+    "eslint-config-next": "16.5.1",
     "prisma": "^6.19.3",
-    "tailwindcss": "^4",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5"
   },
   "optionalDependencies": {
-    "lightningcss-linux-x64-gnu": "^1.32.0"
+    "lightningcss-linux-x64-gnu": "^1.33.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.2",
+      "effect": "^3.22.6"
+    }
   }
 }
