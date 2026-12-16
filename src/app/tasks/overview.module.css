@@ -464,6 +464,11 @@
 }
 
 .errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
   padding: 0.7rem 0.9rem;
   border-radius: 8px;
   background-color: #FEF2F2;
@@ -476,6 +481,43 @@
   background-color: rgba(239, 68, 68, 0.15);
   border-color: rgba(239, 68, 68, 0.4);
   color: #FCA5A5;
+}
+
+.warningBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.9rem;
+  border-radius: 8px;
+  background-color: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 0.78rem;
+}
+
+:global([data-theme="dark"]) .warningBanner {
+  background-color: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #FCD34D;
+}
+
+.bannerRetryBtn {
+  height: 28px;
+  padding: 0 0.65rem;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  background-color: transparent;
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bannerRetryBtn:hover {
+  opacity: 0.82;
 }
 
 @media (max-width: 640px) {

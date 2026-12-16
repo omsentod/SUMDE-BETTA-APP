@@ -2197,8 +2197,6 @@ function TasksPageContent() {
         activeTab={activeTab}
         viewMode={viewMode}
         onChangeViewMode={setViewMode}
-        manageSubTab={manageSubTab}
-        onChangeManageSubTab={setManageSubTab}
         farmSection={activeFarmSection}
         farmSubTab={activeFarmSubTab}
         canViewBreederSection={canViewBreederSection}

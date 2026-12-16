@@ -46,6 +46,7 @@ export default function TasksOverviewModule({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [summary, setSummary] = useState(null);
+  const partialWarnings = Array.isArray(summary?.warnings) ? summary.warnings : [];
 
   const fetchSummary = useCallback(async () => {
     try {
@@ -146,7 +147,23 @@ export default function TasksOverviewModule({
 
   return (
     <div className={styles.overviewContainer}>
-      {errorMsg && <div className={styles.errorBanner}>{errorMsg}</div>}
+      {errorMsg && (
+        <div className={styles.errorBanner}>
+          <span>{errorMsg}</span>
+          <button type="button" className={styles.bannerRetryBtn} onClick={fetchSummary}>
+            Muat Ulang
+          </button>
+        </div>
+      )}
+
+      {!errorMsg && partialWarnings.length > 0 && (
+        <div className={styles.warningBanner}>
+          <span>Sebagian data belum dapat dimuat: {partialWarnings.join(', ')}.</span>
+          <button type="button" className={styles.bannerRetryBtn} onClick={fetchSummary}>
+            Coba Lagi
+          </button>
+        </div>
+      )}
 
       {/* Top 4 KPI Summary Cards */}
       <div className={styles.kpiGrid}>

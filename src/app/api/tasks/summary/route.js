@@ -22,83 +22,152 @@ export async function GET(request) {
 
     const now = new Date();
     const todayKey = toWibDateKey(now);
+    const warnings = [];
+    let failedQueries = 0;
+    let firstFatalError = null;
 
-    const [
-      taskRows,
-      roleRows,
-      paidOrdersCount,
-      processingPackingGroups,
-      breedingGroups,
-      pondsRows,
-      rackRows,
-      liveProductStats,
-      injectionStats,
-    ] = await Promise.all([
-      prisma.farmTask.findMany({
-        include: {
-          shift: {
-            select: { id: true, name: true, startTime: true, endTime: true, color: true },
-          },
-        },
-        orderBy: [{ orderIndex: 'asc' }, { createdAt: 'desc' }],
-      }),
-      prisma.role.findMany({ select: { slug: true, name: true } }),
-      prisma.order.count({ where: { status: 'PAID' } }),
-      prisma.order.groupBy({
-        by: ['packingStatus'],
-        where: { status: 'PROCESSING' },
-        _count: { id: true },
-      }),
-      prisma.breedingProgram.groupBy({
-        by: ['status'],
-        _count: { id: true },
-      }),
-      prisma.fishPond.findMany({
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          capacity: true,
-          batches: {
-            where: { status: 'ACTIVE' },
-            select: {
-              id: true,
-              strain: true,
-              currentQty: true,
-              deadOrCulledQty: true,
-              hatchDate: true,
-              targetMoveAgeDays: true,
+    async function runSectionQuery(key, label, queryFn, fallbackValue) {
+      try {
+        return await queryFn();
+      } catch (err) {
+        failedQueries += 1;
+        if (!firstFatalError) firstFatalError = err;
+        console.error(`[GET /api/tasks/summary] ${key} failed:`, err?.code || '', err?.message || err);
+        warnings.push(label);
+        return fallbackValue;
+      }
+    }
+
+    // Jalankan berurutan (1 koneksi DB per query) agar tidak memicu lonjakan
+    // `max_user_connections` di MySQL Hostinger saat halaman /tasks baru dimuat.
+    const taskRows = await runSectionQuery(
+      'farmTask',
+      'Board & List Tugas',
+      () =>
+        prisma.farmTask.findMany({
+          include: {
+            shift: {
+              select: { id: true, name: true, startTime: true, endTime: true, color: true },
             },
           },
-        },
-      }),
-      prisma.fishRackGroup.findMany({
-        select: {
-          id: true,
-          rackCode: true,
-          qcStatus: true,
-          currentQty: true,
-          injectedQty: true,
-          deadQty: true,
-        },
-      }),
-      prisma.product.aggregate({
-        where: {
-          isArchived: false,
-          OR: [{ department: { isLiveFish: true } }, { departmentId: null }],
-        },
-        _count: { id: true },
-        _sum: { quantity: true },
-      }),
-      prisma.fishStockInjection.aggregate({
-        _count: { id: true },
-        _sum: { quantityInjected: true },
-      }),
-    ]);
+          orderBy: [{ orderIndex: 'asc' }, { createdAt: 'desc' }],
+        }),
+      []
+    );
+
+    const roleRows = await runSectionQuery(
+      'role',
+      'Daftar Divisi',
+      () => prisma.role.findMany({ select: { slug: true, name: true } }),
+      []
+    );
+
+    const orderGroups = await runSectionQuery(
+      'orderPacking',
+      'Antrean Packing Order',
+      () =>
+        prisma.order.groupBy({
+          by: ['status', 'packingStatus'],
+          where: { status: { in: ['PAID', 'PROCESSING'] } },
+          _count: { id: true },
+        }),
+      []
+    );
+
+    const breedingGroups = await runSectionQuery(
+      'breedingProgram',
+      'Program Breeding',
+      () =>
+        prisma.breedingProgram.groupBy({
+          by: ['status'],
+          _count: { id: true },
+        }),
+      []
+    );
+
+    const pondsRows = await runSectionQuery(
+      'fishPond',
+      'Data Lubuk Farm',
+      () =>
+        prisma.fishPond.findMany({
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            capacity: true,
+            batches: {
+              where: { status: 'ACTIVE' },
+              select: {
+                id: true,
+                strain: true,
+                currentQty: true,
+                deadOrCulledQty: true,
+                hatchDate: true,
+                targetMoveAgeDays: true,
+              },
+            },
+          },
+        }),
+      []
+    );
+
+    const rackRows = await runSectionQuery(
+      'fishRackGroup',
+      'Data Rak Groomer',
+      () =>
+        prisma.fishRackGroup.findMany({
+          select: {
+            id: true,
+            rackCode: true,
+            qcStatus: true,
+            currentQty: true,
+            injectedQty: true,
+            deadQty: true,
+          },
+        }),
+      []
+    );
+
+    const liveProductStats = await runSectionQuery(
+      'liveCatalog',
+      'Stok Katalog Ikan',
+      async () => {
+        const liveDepts = await prisma.department.findMany({
+          where: { isLiveFish: true },
+          select: { id: true },
+        });
+        const liveDeptIds = liveDepts.map((d) => d.id);
+        const productWhere =
+          liveDeptIds.length > 0
+            ? { isArchived: false, OR: [{ departmentId: { in: liveDeptIds } }, { departmentId: null }] }
+            : { isArchived: false, departmentId: null };
+        return prisma.product.aggregate({
+          where: productWhere,
+          _count: { id: true },
+          _sum: { quantity: true },
+        });
+      },
+      { _count: { id: 0 }, _sum: { quantity: 0 } }
+    );
+
+    const injectionStats = await runSectionQuery(
+      'fishStockInjection',
+      'Riwayat Suntik Stok',
+      () =>
+        prisma.fishStockInjection.aggregate({
+          _count: { id: true },
+          _sum: { quantityInjected: true },
+        }),
+      { _count: { id: 0 }, _sum: { quantityInjected: 0 } }
+    );
+
+    if (failedQueries >= 8 && firstFatalError) {
+      throw firstFatalError;
+    }
 
     // 1. Board & List Tugas Summary (WIB Today)
     const roleMap = new Map(roleRows.map((r) => [r.slug, r.name]));
-    const formattedTasks = taskRows.map(formatTaskForUI);
+    const formattedTasks = taskRows.map(formatTaskForUI).filter(Boolean);
     const todayTasks = filterTasksForToday(formattedTasks, todayKey);
 
     let todo = 0;
@@ -111,11 +180,12 @@ export async function GET(request) {
     const divAcc = new Map();
 
     for (const t of todayTasks) {
-      if (t.status === 'COMPLETED') completed += 1;
-      else if (t.status === 'IN_PROGRESS') inProgress += 1;
+      const st = t.effectiveStatus || t.status;
+      if (st === 'COMPLETED') completed += 1;
+      else if (st === 'IN_PROGRESS') inProgress += 1;
       else todo += 1;
 
-      if (t.status !== 'COMPLETED' && (t.priority === 'URGENT' || t.taskType === 'ADHOC')) {
+      if (st !== 'COMPLETED' && (t.priority === 'URGENT' || t.taskType === 'ADHOC')) {
         urgent += 1;
       }
       if (t.taskType === 'ROUTINE') routineCount += 1;
@@ -134,8 +204,8 @@ export async function GET(request) {
       }
       const bucket = divAcc.get(divKey);
       bucket.total += 1;
-      if (t.status === 'COMPLETED') bucket.completed += 1;
-      else if (t.status === 'IN_PROGRESS') bucket.inProgress += 1;
+      if (st === 'COMPLETED') bucket.completed += 1;
+      else if (st === 'IN_PROGRESS') bucket.inProgress += 1;
       else bucket.todo += 1;
     }
 
@@ -160,9 +230,17 @@ export async function GET(request) {
     };
 
     // 2. Packing Pipeline Summary
-    const packMap = new Map(
-      processingPackingGroups.map((g) => [g.packingStatus || 'PENDING', g._count.id])
-    );
+    let paidOrdersCount = 0;
+    const packMap = new Map();
+    for (const grp of orderGroups) {
+      const cnt = grp._count?.id || 0;
+      if (grp.status === 'PAID') {
+        paidOrdersCount += cnt;
+      } else if (grp.status === 'PROCESSING') {
+        const key = grp.packingStatus || 'PENDING';
+        packMap.set(key, (packMap.get(key) || 0) + cnt);
+      }
+    }
     const pendingBagging = packMap.get('PENDING') || 0;
     const bagged = packMap.get('BAGGED') || 0;
     const readyPickup = packMap.get('READY_FOR_PICKUP') || 0;
@@ -291,8 +369,31 @@ export async function GET(request) {
       tasks: tasksSummary,
       packing: packingSummary,
       farm: farmSummary,
+      warnings,
     });
   } catch (error) {
+    const code = error?.code || '';
+    const msg = String(error?.message || '');
+    if (code === 'P2021' || code === 'P2022') {
+      console.error('[GET /api/tasks/summary] Schema mismatch:', code, msg);
+      return NextResponse.json(
+        {
+          error:
+            'Skema database belum sinkron di server. Jalankan npx prisma db push lalu restart aplikasi.',
+        },
+        { status: 500 }
+      );
+    }
+    if (code === 'P2024' || msg.includes('max_user_connections')) {
+      console.error('[GET /api/tasks/summary] Connection limit:', code, msg);
+      return NextResponse.json(
+        {
+          error:
+            'Koneksi database server sedang padat. Silakan muat ulang halaman beberapa saat lagi.',
+        },
+        { status: 503 }
+      );
+    }
     return handleTaskApiError(error, 'GET /api/tasks/summary');
   }
 }
