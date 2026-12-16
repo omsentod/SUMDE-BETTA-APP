@@ -57,6 +57,11 @@ export async function POST(request, context) {
       if (!product) {
         throw notFound('Produk katalog tujuan tidak ditemukan. Tambahkan produk di halaman Katalog terlebih dahulu.');
       }
+      if (product.isArchived) {
+        throw badRequest(
+          `Produk "${product.name}" sedang berada di Recycle Bin. Pulihkan produk terlebih dahulu sebelum menyuntikkan stok.`
+        );
+      }
 
       const now = new Date();
       const realTimeAge = computeRealTimeFishAge(rack.hatchDate, now);

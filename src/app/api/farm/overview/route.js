@@ -88,6 +88,7 @@ export async function GET(request) {
       capabilities.canViewRacks
         ? prisma.product.findMany({
             where: {
+              isArchived: false,
               OR: [
                 { department: { isLiveFish: true } },
                 { departmentId: null },
@@ -103,7 +104,7 @@ export async function GET(request) {
                 take: 25,
               },
             },
-            orderBy: [{ isArchived: 'asc' }, { createdAt: 'desc' }],
+            orderBy: [{ createdAt: 'desc' }],
           })
         : Promise.resolve([]),
       capabilities.canViewRacks
