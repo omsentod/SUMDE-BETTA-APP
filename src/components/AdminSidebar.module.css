@@ -6,7 +6,9 @@
   flex-shrink: 0;
   background: var(--bg-card);
   border-right: 1px solid var(--border-color);
-  min-height: calc(100vh - 70px);
+  height: calc(100vh - 70px);
+  height: calc(100dvh - 70px);
+  max-height: calc(100dvh - 70px);
   padding: 1rem 0;
   position: sticky;
   top: 70px;
@@ -178,7 +180,8 @@
     max-width: 86vw;
     height: 100vh;
     height: 100dvh;
-    min-height: 100vh;
+    max-height: 100dvh;
+    min-height: 100dvh;
     padding: 0;
     border-top-right-radius: 16px;
     border-bottom-right-radius: 16px;

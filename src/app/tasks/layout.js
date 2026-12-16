@@ -6,6 +6,13 @@ import { getRolePermissions } from '@/lib/permissions';
 export const metadata = {
   title: 'Task Manager Workspace | SUMDE BETTA Farm',
   description: 'Pusat Kontrol Operasional Harian Karyawan & Supervisi Farm SUMDE BETTA',
+  applicationName: 'SUMDE Tasks',
+  manifest: '/manifest-tasks.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'SUMDE Tasks',
+    statusBarStyle: 'default',
+  },
 };
 
 export default async function TasksLayout({ children }) {
