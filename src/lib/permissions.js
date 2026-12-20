@@ -439,6 +439,49 @@ export const SYSTEM_PERMISSIONS = [
       },
     ],
   },
+  {
+    module: 'finance',
+    moduleLabel: 'Finance & Rekonsiliasi Kas',
+    description: 'Hak akses ruang kerja /finance untuk saldo rekening, settlement DOKU, log API Biteship, dan pembukuan biaya.',
+    permissions: [
+      {
+        key: 'finance:view',
+        action: 'view',
+        label: 'Akses Dashboard Finance',
+        description: 'Membuka ruang kerja /finance dan melihat posisi kas, log Biteship, serta breakdown order.',
+      },
+      {
+        key: 'finance:reconcile',
+        action: 'update',
+        label: 'Settlement DOKU & Opname Saldo',
+        description: 'Mencatat pencairan DOKU ke bank, rekonsiliasi ongkir, dan opname saldo rekening nyata.',
+      },
+      {
+        key: 'finance:expenses',
+        action: 'create',
+        label: 'Catat Pengeluaran & Mutasi Kas',
+        description: 'Menambah/menghapus catatan pengeluaran API/farm/packing, pemasukan manual, dan transfer antar akun.',
+      },
+      {
+        key: 'finance:accounts',
+        action: 'manage',
+        label: 'Kelola Rekening & Kantong Kas',
+        description: 'Menambah, mengubah nama, atau mengatur saldo awal rekening bank dan dompet.',
+      },
+      {
+        key: 'finance:settings',
+        action: 'manage',
+        label: 'Atur Tarif DOKU & API Biteship',
+        description: 'Mengubah tarif QRIS/VA, PPN, paket Biteship, dan durasi cache penghemat kuota.',
+      },
+      {
+        key: 'finance:export',
+        action: 'custom',
+        label: 'Ekspor Buku Keuangan Excel',
+        description: 'Mengunduh workbook Excel rekap transaksi, settlement, pengeluaran, dan log API.',
+      },
+    ],
+  },
 ];
 
 export const ALL_PERMISSION_KEYS = SYSTEM_PERMISSIONS.flatMap((m) =>

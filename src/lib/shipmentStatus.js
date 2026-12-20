@@ -12,6 +12,7 @@ import prisma from '@/lib/prisma';
 import { createNotification, notifyAllAdmins } from '@/lib/notification';
 import { sendMail, orderShippedEmailTemplate } from '@/lib/email';
 import { applyOrderStockDeltaTx } from '@/lib/variantStock';
+import { invalidateTrackingCache } from '@/lib/biteshipTelemetry';
 
 // Ordered rank so we can refuse backward state transitions from replayed or
 // out-of-order events (and from a cron that re-reads an already-final order).
@@ -122,6 +123,10 @@ export async function applyBiteshipUpdate({ order, biteshipStatus, waybillId, so
     ...(biteshipStatus ? { biteshipStatus } : {}),
     ...(newWaybill ? { trackingNumber: newWaybill } : {}),
   };
+
+  if (Object.keys(metaPatch).length > 0) {
+    await invalidateTrackingCache(newWaybill || order.trackingNumber, order.shippingCourier);
+  }
 
   const currentRank = STATUS_RANK[order.status] ?? -1;
 

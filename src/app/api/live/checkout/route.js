@@ -4,6 +4,8 @@ import { getSession } from '@/lib/auth';
 import { consume, clientIp } from '@/lib/rateLimit';
 import { findAndValidateRate } from '@/lib/shipping';
 import { calcPaymentFee, isValidPaymentMethod } from '@/lib/paymentFee';
+import { getFinanceShippingSetting } from '@/lib/biteshipTelemetry';
+import { calculateEstimatedDokuFee } from '@/lib/financeConstants';
 import { notifyAllAdmins, createNotification } from '@/lib/notification';
 import { isValidClaimToken, normalizeTikTokUsername } from '@/lib/tiktokLive';
 import { getVariantUnitCount, validatePooledStockDemand } from '@/lib/variants';
@@ -153,6 +155,7 @@ export async function POST(request) {
       })),
       courier: shipping.courier,
       service: shipping.service,
+      source: 'live-validate',
     });
     if (!rate) {
       return NextResponse.json(
@@ -162,8 +165,12 @@ export async function POST(request) {
     }
 
     const shippingFee = Number(rate.price) || 0;
+    const shippingBaseFee = Number(rate.base_price ?? rate.price) || 0;
+    const shippingSurcharge = Number(rate.surcharge) || 0;
     const paymentFee = calcPaymentFee(paymentMethod, subtotal + shippingFee);
     const total = subtotal + shippingFee + paymentFee;
+    const financeSetting = await getFinanceShippingSetting();
+    const dokuEstimatedFee = calculateEstimatedDokuFee(paymentMethod, total, financeSetting);
 
     const session = await getSession(request);
     const userId = session?.id ?? null;
@@ -193,8 +200,11 @@ export async function POST(request) {
           status: 'PENDING',
           subtotal,
           shippingFee,
+          shippingBaseFee,
+          shippingSurcharge,
           paymentFee,
           paymentMethod,
+          dokuEstimatedFee,
           total,
           shippingCourier: rate.courier_code,
           shippingService: rate.courier_service_code,

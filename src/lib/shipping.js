@@ -8,6 +8,16 @@
 //   SHIPPING_ITEMS_PER_KG         - default 10
 
 import prisma from '@/lib/prisma';
+import {
+  getFinanceShippingSetting,
+  getUnitFeeForEndpoint,
+  resolveExternalApiCost,
+  readBiteshipCache,
+  writeBiteshipCache,
+  recordBiteshipApiLog,
+} from '@/lib/biteshipTelemetry';
+
+const TERMINAL_TRACKING_STATUSES = new Set(['delivered', 'cancelled', 'rejected', 'returned', 'disposed']);
 
 const DEFAULT_BASE = 'https://api.biteship.com/v1';
 const DEFAULT_COURIERS = 'pos,jnt';
@@ -47,18 +57,43 @@ function configError(message) {
 // --- Maps Search (Biteship) ---
 // Admin-only search across Biteship's area database. Used ONCE during setup
 // to find the merchant's own postal code/location.
-export async function searchCities(query, { limit = 25 } = {}) {
+export async function searchCities(query, { limit = 25, source = 'admin-cities' } = {}) {
   if (!query) return [];
   const { apiKey, base } = baseConfig();
+  const startedAt = Date.now();
+  const setting = await getFinanceShippingSetting();
+
   const res = await fetch(`${base}/maps/areas?countries=ID&input=${encodeURIComponent(query)}`, {
     headers: { 'Authorization': apiKey },
     signal: AbortSignal.timeout(10000),
   });
   const data = await res.json();
+  const durationMs = Date.now() - startedAt;
+
   if (!res.ok || !data.success) {
+    await recordBiteshipApiLog({
+      endpointType: 'MAPS',
+      source,
+      cacheStatus: 'ERROR',
+      apiCost: 0,
+      requestSummary: `query:${String(query).slice(0, 60)}`,
+      httpStatus: res.status,
+      durationMs,
+    });
     throw new Error(data.error || 'Gagal mencari lokasi di Biteship.');
   }
-  
+
+  const apiCost = await resolveExternalApiCost(setting, 'MAPS');
+  await recordBiteshipApiLog({
+    endpointType: 'MAPS',
+    source,
+    cacheStatus: 'MISS_API_HIT',
+    apiCost,
+    requestSummary: `query:${String(query).slice(0, 60)}`,
+    httpStatus: res.status,
+    durationMs,
+  });
+
   // Biteship returns: { areas: [ { id, name, administrative_division_level_1_name: province, level_2: city, level_3: district, postal_code } ] }
   // We map it to the old Komerce format so the Admin API route / UI doesn't break
   const areas = data.areas || [];
@@ -183,12 +218,19 @@ export async function resolveShippingFishCount(items) {
   }, 0);
 }
 
-export async function fetchRates({ destinationPostal, destinationCity: _destinationCity, destinationProvince, items }) {
+export async function fetchRates({
+  destinationPostal,
+  destinationProvince,
+  items,
+  source = 'checkout-rates',
+  orderId = null,
+  bypassCache = false,
+}) {
   const cfg = config();
   if (!Array.isArray(items) || items.length === 0) {
     const err = new Error('Item pesanan kosong.'); err.status = 400; throw err;
   }
-  
+
   const cleanedPostal = String(destinationPostal || '').trim();
   if (!cleanedPostal || !/^\d{5}$/.test(cleanedPostal)) {
     const err = new Error('Kode pos tujuan tidak valid. Masukkan 5 digit kode pos.');
@@ -198,6 +240,33 @@ export async function fetchRates({ destinationPostal, destinationCity: _destinat
   const totalQty = await resolveShippingFishCount(items);
   const packagesKg = Math.max(1, Math.ceil(totalQty / cfg.itemsPerKg));
   const weightGrams = packagesKg * 1000;
+  const isOuter = isOuterJava(cleanedPostal, destinationProvince);
+  const surcharge = isOuter ? cfg.outerJavaSurcharge : 0;
+
+  const setting = await getFinanceShippingSetting();
+  const unitRatesFee = getUnitFeeForEndpoint(setting, 'RATES');
+  const cacheMinutes = Math.max(0, Number(setting.biteshipRatesCacheMinutes) || 0);
+  const cacheKey = `rates:${cfg.originPostal}:${cleanedPostal}:${weightGrams}:${cfg.couriers}:o${isOuter ? 1 : 0}:s${surcharge}`;
+  const requestSummary = `${cfg.originPostal}->${cleanedPostal} (${weightGrams}g)`;
+
+  if (!bypassCache && cacheMinutes > 0) {
+    const cached = await readBiteshipCache(cacheKey);
+    if (cached && Array.isArray(cached.payloadJson)) {
+      await recordBiteshipApiLog({
+        endpointType: 'RATES',
+        source,
+        cacheStatus: 'CACHE_HIT',
+        apiCost: 0,
+        savedCost: unitRatesFee,
+        orderId,
+        postalCode: cleanedPostal,
+        requestSummary,
+        httpStatus: 200,
+        durationMs: 1,
+      });
+      return cached.payloadJson;
+    }
+  }
 
   const payload = {
     origin_postal_code: parseInt(cfg.originPostal, 10),
@@ -214,6 +283,7 @@ export async function fetchRates({ destinationPostal, destinationCity: _destinat
     ]
   };
 
+  const startedAt = Date.now();
   const res = await fetch(`${cfg.base}/rates/couriers`, {
     method: 'POST',
     headers: {
@@ -223,10 +293,23 @@ export async function fetchRates({ destinationPostal, destinationCity: _destinat
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(12000),
   });
-  
+
   const data = await res.json();
+  const durationMs = Date.now() - startedAt;
+
   if (!res.ok || !data.success) {
     const rawMsg = data.error || data.message || 'Gagal mengambil ongkir.';
+    await recordBiteshipApiLog({
+      endpointType: 'RATES',
+      source,
+      cacheStatus: 'ERROR',
+      apiCost: 0,
+      orderId,
+      postalCode: cleanedPostal,
+      requestSummary,
+      httpStatus: res.status,
+      durationMs,
+    });
     const msg = sanitizeShippingError(rawMsg, cleanedPostal);
     const isPostal = /invalid or missing postal code/i.test(rawMsg) || /postal code/i.test(rawMsg);
     const err = new Error(msg);
@@ -235,10 +318,7 @@ export async function fetchRates({ destinationPostal, destinationCity: _destinat
   }
 
   const pricing = Array.isArray(data.pricing) ? data.pricing : [];
-  const isOuter = isOuterJava(cleanedPostal, destinationProvince);
-  const surcharge = isOuter ? cfg.outerJavaSurcharge : 0;
-  
-  return pricing.map(r => ({
+  const mappedRates = pricing.map(r => ({
     courier_code: r.company || r.courier_code,
     courier_name: r.courier_name,
     courier_service_code: r.courier_service_code,
@@ -253,19 +333,63 @@ export async function fetchRates({ destinationPostal, destinationCity: _destinat
     const name = String(r.courier_service_name || '').toLowerCase();
     return !EXCLUDED_SERVICES.has(svc) && !name.includes('trucking') && !name.includes('cargo') && !svc.includes('cargo');
   });
+
+  const apiCost = await resolveExternalApiCost(setting, 'RATES');
+  await recordBiteshipApiLog({
+    endpointType: 'RATES',
+    source,
+    cacheStatus: 'MISS_API_HIT',
+    apiCost,
+    savedCost: 0,
+    orderId,
+    postalCode: cleanedPostal,
+    requestSummary,
+    httpStatus: res.status,
+    durationMs,
+  });
+
+  if (cacheMinutes > 0 && mappedRates.length > 0) {
+    await writeBiteshipCache({
+      cacheKey,
+      endpointType: 'RATES',
+      payloadJson: mappedRates,
+      ttlMinutes: cacheMinutes,
+      isTerminal: false,
+    });
+  }
+
+  return mappedRates;
 }
 
 /** Re-quote at order creation and confirm the client's chosen service still
  *  exists at the price we're about to charge. */
-export async function findAndValidateRate({ destinationPostal, destinationCity, destinationProvince, items, courier, service }) {
-  const rates = await fetchRates({ destinationPostal, destinationCity, destinationProvince, items });
+export async function findAndValidateRate({
+  destinationPostal,
+  destinationCity,
+  destinationProvince,
+  items,
+  courier,
+  service,
+  source = 'order-validate',
+  orderId = null,
+  bypassCache = false,
+}) {
+  const rates = await fetchRates({
+    destinationPostal,
+    destinationCity,
+    destinationProvince,
+    items,
+    source,
+    orderId,
+    bypassCache,
+  });
   return rates.find(
     (r) => r.courier_code === courier && r.courier_service_code === service
   ) || null;
 }
 
 // --- Order & Fulfillment (Biteship) ---
-export async function createShipment(order, totalQty) {
+export async function createShipment(order, totalQty, { source = 'shipment' } = {}) {
   const cfg = config();
   const packagesKg = Math.max(1, Math.ceil(totalQty / cfg.itemsPerKg));
   const weightGrams = packagesKg * 1000;
@@ -314,6 +438,8 @@ export async function createShipment(order, totalQty) {
     ]
   };
 
+  const startedAt = Date.now();
+  const setting = await getFinanceShippingSetting();
   const res = await fetch(`${cfg.base}/orders`, {
     method: 'POST',
     headers: {
@@ -325,11 +451,41 @@ export async function createShipment(order, totalQty) {
   });
   
   const data = await res.json();
+  const durationMs = Date.now() - startedAt;
+
   if (!res.ok || !data.success) {
     const rawMsg = data.error || data.message || 'Gagal memanggil kurir.';
+    await recordBiteshipApiLog({
+      endpointType: 'CREATE_ORDER',
+      source,
+      cacheStatus: 'ERROR',
+      apiCost: 0,
+      orderId: order.id,
+      courierCode: payload.courier_company,
+      postalCode: String(order.postalCode || ''),
+      requestSummary: `${payload.courier_company}:${payload.courier_type}`,
+      httpStatus: res.status,
+      durationMs,
+    });
     const msg = sanitizeShippingError(rawMsg, order.postalCode);
     throw new Error(msg);
   }
+
+  const apiCost = await resolveExternalApiCost(setting, 'CREATE_ORDER');
+  await recordBiteshipApiLog({
+    endpointType: 'CREATE_ORDER',
+    source,
+    cacheStatus: 'MISS_API_HIT',
+    apiCost,
+    orderId: order.id,
+    waybillId: data.courier?.waybill_id || data.courier?.tracking_id || null,
+    courierCode: payload.courier_company,
+    postalCode: String(order.postalCode || ''),
+    requestSummary: `${payload.courier_company}:${payload.courier_type} (${weightGrams}g)`,
+    httpStatus: res.status,
+    durationMs,
+  });
+
   return data;
 }
 
@@ -381,9 +537,41 @@ export function collapseTrackingHistory(history) {
   return out;
 }
 
-export async function getTrackingDetails(waybillId, courierCode) {
+export async function getTrackingDetails(
+  waybillId,
+  courierCode,
+  { source = 'public-track', orderId = null, bypassCache = false } = {}
+) {
   const cfg = config();
-  const res = await fetch(`${cfg.base}/trackings/${waybillId}/couriers/${courierCode}`, {
+  const cleanWaybill = String(waybillId || '').trim();
+  const cleanCourier = String(courierCode || '').trim().toLowerCase();
+  const cacheKey = `track:${cleanCourier}:${cleanWaybill}`;
+  const setting = await getFinanceShippingSetting();
+  const unitTrackingFee = getUnitFeeForEndpoint(setting, 'TRACKING');
+  const cacheMinutes = Math.max(0, Number(setting.biteshipTrackingCacheMinutes) || 0);
+
+  if (!bypassCache && cacheMinutes > 0) {
+    const cached = await readBiteshipCache(cacheKey);
+    if (cached && cached.payloadJson) {
+      await recordBiteshipApiLog({
+        endpointType: 'TRACKING',
+        source,
+        cacheStatus: cached.isTerminal ? 'TERMINAL_CACHE' : 'CACHE_HIT',
+        apiCost: 0,
+        savedCost: unitTrackingFee,
+        orderId,
+        waybillId: cleanWaybill,
+        courierCode: cleanCourier,
+        requestSummary: `${cleanCourier}:${cleanWaybill}`,
+        httpStatus: 200,
+        durationMs: 1,
+      });
+      return { ...cached.payloadJson, _cached: true };
+    }
+  }
+
+  const startedAt = Date.now();
+  const res = await fetch(`${cfg.base}/trackings/${cleanWaybill}/couriers/${cleanCourier}`, {
     method: 'GET',
     headers: {
       'Authorization': cfg.apiKey,
@@ -391,12 +579,55 @@ export async function getTrackingDetails(waybillId, courierCode) {
     signal: AbortSignal.timeout(10000),
   });
   const data = await res.json();
+  const durationMs = Date.now() - startedAt;
+
   if (!res.ok || !data.success) {
+    await recordBiteshipApiLog({
+      endpointType: 'TRACKING',
+      source,
+      cacheStatus: 'ERROR',
+      apiCost: 0,
+      orderId,
+      waybillId: cleanWaybill,
+      courierCode: cleanCourier,
+      requestSummary: `${cleanCourier}:${cleanWaybill}`,
+      httpStatus: res.status,
+      durationMs,
+    });
     throw new Error(data.error || 'Gagal melacak paket.');
   }
+
   // Bersihkan history dari duplikat beruntun sebelum sampai ke UI (payload kecil
   // + timeline terbaca seperti e-commerce normal, bukan tembok baris identik).
-  return { ...data, history: collapseTrackingHistory(data.history) };
+  const normalized = { ...data, history: collapseTrackingHistory(data.history) };
+  const isTerminal = TERMINAL_TRACKING_STATUSES.has(String(normalized.status || '').toLowerCase());
+
+  const apiCost = await resolveExternalApiCost(setting, 'TRACKING');
+  await recordBiteshipApiLog({
+    endpointType: 'TRACKING',
+    source,
+    cacheStatus: 'MISS_API_HIT',
+    apiCost,
+    savedCost: 0,
+    orderId,
+    waybillId: cleanWaybill,
+    courierCode: cleanCourier,
+    requestSummary: `${cleanCourier}:${cleanWaybill} (${normalized.status || '-'})`,
+    httpStatus: res.status,
+    durationMs,
+  });
+
+  if (cacheMinutes > 0 || isTerminal) {
+    await writeBiteshipCache({
+      cacheKey,
+      endpointType: 'TRACKING',
+      payloadJson: normalized,
+      ttlMinutes: cacheMinutes,
+      isTerminal,
+    });
+  }
+
+  return normalized;
 }
 
 // Fetch a Biteship order by its shipment id (the `biteshipShipmentId` we
@@ -404,17 +635,50 @@ export async function getTrackingDetails(waybillId, courierCode) {
 // waybill is assigned — the response carries top-level `status` plus
 // `courier.waybill_id` / `courier.history`. Used by the reconcile cron to
 // catch orders whose status webhook never arrived.
-export async function getBiteshipOrder(biteshipOrderId) {
+export async function getBiteshipOrder(
+  biteshipOrderId,
+  { source = 'reconcile-cron', orderId = null } = {}
+) {
   const cfg = config();
+  const setting = await getFinanceShippingSetting();
+  const startedAt = Date.now();
+
   const res = await fetch(`${cfg.base}/orders/${biteshipOrderId}`, {
     method: 'GET',
     headers: { 'Authorization': cfg.apiKey },
     signal: AbortSignal.timeout(10000),
   });
   const data = await res.json();
+  const durationMs = Date.now() - startedAt;
+
   if (!res.ok || !data.success) {
+    await recordBiteshipApiLog({
+      endpointType: 'ORDER_DETAIL',
+      source,
+      cacheStatus: 'ERROR',
+      apiCost: 0,
+      orderId,
+      requestSummary: `order:${biteshipOrderId}`,
+      httpStatus: res.status,
+      durationMs,
+    });
     throw new Error(data.error || 'Gagal mengambil detail order Biteship.');
   }
+
+  const apiCost = await resolveExternalApiCost(setting, 'ORDER_DETAIL');
+  await recordBiteshipApiLog({
+    endpointType: 'ORDER_DETAIL',
+    source,
+    cacheStatus: 'MISS_API_HIT',
+    apiCost,
+    orderId,
+    waybillId: data.courier?.waybill_id || data.waybill_id || null,
+    courierCode: data.courier?.company || null,
+    requestSummary: `order:${biteshipOrderId} (${data.status || '-'})`,
+    httpStatus: res.status,
+    durationMs,
+  });
+
   return data;
 }
 
@@ -450,7 +714,7 @@ export async function autoBookOrderShipment(orderOrId) {
     const unitCount = Math.max(1, parseInt(item.unitCount, 10) || parseInt(item.variant?.unitCount, 10) || 1);
     return sum + (item.quantity || 1) * unitCount;
   }, 0);
-  const shipmentData = await createShipment(order, totalQty);
+  const shipmentData = await createShipment(order, totalQty, { source: 'auto-book' });
 
   const freshWaybill =
     shipmentData.courier?.waybill_id ||
@@ -458,9 +722,12 @@ export async function autoBookOrderShipment(orderOrId) {
     shipmentData.waybill_id ||
     null;
 
+  const actualCost = Number(shipmentData.price ?? shipmentData.courier?.price ?? 0);
+
   const data = {
     biteshipShipmentId: shipmentData.id,
     biteshipStatus: shipmentData.status || 'allocated',
+    ...(Number.isFinite(actualCost) && actualCost > 0 ? { actualShippingCost: Math.round(actualCost) } : {}),
     // Status pesanan sengaja TIDAK diubah — tetap PAID sesuai permintaan alur bisnis.
   };
 

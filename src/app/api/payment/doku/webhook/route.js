@@ -8,6 +8,8 @@ import { updateTelegramDropMessage, callTelegramApi, isTelegramConfigured, broad
 import { autoBookOrderShipment } from '@/lib/shipping';
 import { syncOrderOperationalTasksSafe } from '@/lib/orderTaskAutomation';
 import { applyOrderStockDeltaTx } from '@/lib/variantStock';
+import { getFinanceShippingSetting } from '@/lib/biteshipTelemetry';
+import { calculateEstimatedDokuFee } from '@/lib/financeConstants';
 
 const requestTarget = '/api/payment/doku/webhook';
 
@@ -145,11 +147,21 @@ export async function POST(request) {
       // Payment confirmed → mark PAID and decrement stock atomically (P2-b).
       // PAID = uang masuk, order sudah lunas. Kurir otomatis dipanggil ke Biteship,
       // tetapi status TETAP 'PAID'. Status baru berpindah ke 'PROCESSING' saat admin mencetak resi.
+      let dokuEstimatedFee = order.dokuEstimatedFee;
+      if (dokuEstimatedFee == null && expectedAmount > 0) {
+        const financeSetting = await getFinanceShippingSetting();
+        dokuEstimatedFee = calculateEstimatedDokuFee(order.paymentMethod, expectedAmount, financeSetting);
+      }
+
       await prisma.$transaction(async (tx) => {
         await decrementStockForOrder(tx, order);
         await tx.order.update({
           where: { id: actualOrderId },
-          data: { status: 'PAID', paidAt: new Date() },
+          data: {
+            status: 'PAID',
+            paidAt: new Date(),
+            ...(dokuEstimatedFee != null ? { dokuEstimatedFee } : {}),
+          },
         });
       });
       console.log(`Doku Webhook: Order ${actualOrderId} paid → PAID, stock updated.`);

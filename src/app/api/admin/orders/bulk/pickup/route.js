@@ -48,12 +48,14 @@ export async function POST(request) {
         return s + i.quantity * unitCount;
       }, 0);
       try {
-        const shipmentData = await createShipment(order, totalQty);
+        const shipmentData = await createShipment(order, totalQty, { source: 'bulk-pickup' });
         const freshWaybill =
           shipmentData.courier?.waybill_id ||
           shipmentData.courier?.tracking_id ||
           shipmentData.waybill_id ||
           null;
+
+        const actualCost = Number(shipmentData.price ?? shipmentData.courier?.price ?? 0);
 
         // Panggil Kurir sukses → status PROCESSING (arti: resi sudah dipanggil).
         // SHIPPED transition dilakukan oleh shipping webhook saat Biteship
@@ -63,6 +65,7 @@ export async function POST(request) {
           biteshipShipmentId: shipmentData.id,
           biteshipStatus: shipmentData.status || 'allocated',
           status: 'PROCESSING',
+          ...(Number.isFinite(actualCost) && actualCost > 0 ? { actualShippingCost: Math.round(actualCost) } : {}),
         };
         if (freshWaybill) {
           data.trackingNumber = freshWaybill;

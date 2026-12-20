@@ -56,7 +56,7 @@ export async function POST(request, { params }) {
         courier: {},
       };
     } else {
-      shipmentData = await createShipment(order, totalQty);
+      shipmentData = await createShipment(order, totalQty, { source: 'admin-shipment' });
       bookedFresh = true;
     }
 
@@ -65,6 +65,8 @@ export async function POST(request, { params }) {
       shipmentData.courier?.tracking_id ||
       shipmentData.waybill_id ||
       null;
+
+    const actualCost = Number(shipmentData.price ?? shipmentData.courier?.price ?? 0);
 
     // Only write trackingNumber when it came from a fresh Biteship response.
     // Prior code fell back to `TEST-<truncated-id>` which would overwrite a
@@ -77,6 +79,7 @@ export async function POST(request, { params }) {
       biteshipShipmentId: shipmentData.id,
       biteshipStatus: shipmentData.status || 'allocated',
       status: 'PROCESSING',
+      ...(Number.isFinite(actualCost) && actualCost > 0 ? { actualShippingCost: Math.round(actualCost) } : {}),
     };
     if (freshWaybill) {
       data.trackingNumber = freshWaybill;

@@ -61,6 +61,12 @@ export const ALL_SYSTEM_PERMISSIONS = [
   'schedules:create',
   'schedules:update',
   'schedules:delete',
+  'finance:view',
+  'finance:reconcile',
+  'finance:expenses',
+  'finance:accounts',
+  'finance:settings',
+  'finance:export',
 ];
 
 export const REAL_ROLES = [

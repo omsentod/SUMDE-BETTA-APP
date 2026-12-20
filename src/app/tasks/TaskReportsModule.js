@@ -12,6 +12,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import UserAvatar from '@/components/UserAvatar';
+import TasksSelect from './TasksSelect';
 import {
   classifyReportEntryStatus,
   computeReportDateRange,
@@ -965,67 +966,69 @@ export default function TaskReportsModule({
           </div>
 
           <div className={styles.scheduleTableFilters}>
-            <select
-              className={styles.filterPillSelectCompact}
+            <TasksSelect
+              variant="filter"
+              ariaLabel="Filter Divisi Laporan"
               value={filterDivision}
-              onChange={(e) => {
-                setFilterDivision(e.target.value);
+              highlightActive={filterDivision !== 'ALL'}
+              onChange={(next) => {
+                setFilterDivision(next);
                 setExpandedDivision(null);
                 setExpandedPic(null);
               }}
-              aria-label="Filter Divisi Laporan"
-            >
-              <option value="ALL">Semua Divisi</option>
-              {divisions.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'ALL', label: 'Semua Divisi' },
+                ...divisions.map((d) => ({ value: d.id, label: d.label })),
+              ]}
+            />
 
-            <select
-              className={styles.filterPillSelectCompact}
+            <TasksSelect
+              variant="filter"
+              ariaLabel="Filter PIC Laporan"
               value={filterPic}
-              onChange={(e) => {
-                setFilterPic(e.target.value);
+              highlightActive={filterPic !== 'ALL'}
+              onChange={(next) => {
+                setFilterPic(next);
                 setExpandedPic(null);
                 setSinglePicStatusTab('ALL');
               }}
-              aria-label="Filter PIC Laporan"
-            >
-              <option value="ALL">Semua PIC Staf</option>
-              {picFilterOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {filterDivision !== 'ALL' && !p.matchesDivision ? `${p.name} (Divisi lain)` : p.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'ALL', label: 'Semua PIC Staf' },
+                ...picFilterOptions.map((p) => ({
+                  value: p.id,
+                  label:
+                    filterDivision !== 'ALL' && !p.matchesDivision
+                      ? `${p.name} (Divisi lain)`
+                      : p.name,
+                })),
+              ]}
+            />
 
-            <select
-              className={styles.filterPillSelectCompact}
+            <TasksSelect
+              variant="filter"
+              ariaLabel="Filter Shift Laporan"
               value={filterShift}
-              onChange={(e) => setFilterShift(e.target.value)}
-              aria-label="Filter Shift Laporan"
-            >
-              <option value="ALL">Semua Shift</option>
-              <option value="NONE">Tanpa Shift</option>
-              {shifts.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              highlightActive={filterShift !== 'ALL'}
+              onChange={setFilterShift}
+              options={[
+                { value: 'ALL', label: 'Semua Shift' },
+                { value: 'NONE', label: 'Tanpa Shift' },
+                ...shifts.map((sh) => ({ value: sh.id, label: sh.name })),
+              ]}
+            />
 
-            <select
-              className={styles.filterPillSelectCompact}
+            <TasksSelect
+              variant="filter"
+              ariaLabel="Filter Jenis Laporan"
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
-              aria-label="Filter Jenis Laporan"
-            >
-              <option value="ALL">Semua Jenis</option>
-              <option value="ROUTINE">Rutin Harian</option>
-              <option value="ADHOC">Dadakan</option>
-            </select>
+              highlightActive={filterType !== 'ALL'}
+              onChange={setFilterType}
+              options={[
+                { value: 'ALL', label: 'Semua Jenis' },
+                { value: 'ROUTINE', label: 'Rutin Harian' },
+                { value: 'ADHOC', label: 'Dadakan' },
+              ]}
+            />
           </div>
         </div>
 
@@ -1496,21 +1499,15 @@ export default function TaskReportsModule({
                     <span className={styles.badgeCategory}>{divisionRows.length} Divisi</span>
                   </div>
                   <div className={styles.tableHeaderControls}>
-                    <label className={styles.tableSortLabel}>
-                      <span>Urutkan:</span>
-                      <select
-                        className={styles.tableSortSelect}
-                        value={divisionSortBy}
-                        onChange={(e) => setDivisionSortBy(e.target.value)}
-                        aria-label="Urutkan tabel divisi"
-                      >
-                        {SORT_OPTIONS.map((opt) => (
-                          <option key={opt.id} value={opt.id}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <TasksSelect
+                    variant="compact"
+                    prefixLabel="Urutkan:"
+                    ariaLabel="Urutkan tabel divisi"
+                    value={divisionSortBy}
+                    onChange={setDivisionSortBy}
+                    align="right"
+                    options={SORT_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+                  />
                   </div>
                 </div>
 
@@ -1688,21 +1685,15 @@ export default function TaskReportsModule({
                   <span className={styles.badgeCategory}>{picRows.length} Personel</span>
                 </div>
                 <div className={styles.tableHeaderControls}>
-                  <label className={styles.tableSortLabel}>
-                    <span>Urutkan:</span>
-                    <select
-                      className={styles.tableSortSelect}
-                      value={picSortBy}
-                      onChange={(e) => setPicSortBy(e.target.value)}
-                      aria-label="Urutkan tabel PIC"
-                    >
-                      {SORT_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <TasksSelect
+                    variant="compact"
+                    prefixLabel="Urutkan:"
+                    ariaLabel="Urutkan tabel PIC"
+                    value={picSortBy}
+                    onChange={setPicSortBy}
+                    align="right"
+                    options={SORT_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+                  />
                 </div>
               </div>
 

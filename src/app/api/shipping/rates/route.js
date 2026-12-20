@@ -17,7 +17,13 @@ export async function POST(request) {
     }
 
     const { destinationPostal, destinationCity, destinationProvince, items } = await request.json();
-    const rates = await fetchRates({ destinationPostal, destinationCity, destinationProvince, items });
+    const rates = await fetchRates({
+      destinationPostal,
+      destinationCity,
+      destinationProvince,
+      items,
+      source: 'checkout-rates',
+    });
     return NextResponse.json({ rates });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: error.status || 500 });

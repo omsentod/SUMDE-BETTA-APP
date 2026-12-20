@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
-import { isValidPaymentMethod } from '@/lib/paymentFee';
+import { calcPaymentFee, isValidPaymentMethod } from '@/lib/paymentFee';
+import { getFinanceShippingSetting } from '@/lib/biteshipTelemetry';
+import { calculateEstimatedDokuFee } from '@/lib/financeConstants';
 
 // PATCH /api/orders/[id]/payment-method
 // Customer-facing: ganti metode pembayaran pada order yang masih PENDING.
@@ -45,9 +47,15 @@ export async function PATCH(request, { params }) {
       );
     }
 
+    const baseAmount = Math.round(Number(order.subtotal) || 0) + Math.round(Number(order.shippingFee) || 0);
+    const paymentFee = calcPaymentFee(paymentMethod, baseAmount);
+    const total = baseAmount + paymentFee;
+    const financeSetting = await getFinanceShippingSetting();
+    const dokuEstimatedFee = calculateEstimatedDokuFee(paymentMethod, total, financeSetting);
+
     const updated = await prisma.order.update({
       where: { id },
-      data: { paymentMethod },
+      data: { paymentMethod, paymentFee, total, dokuEstimatedFee },
     });
 
     return NextResponse.json({ success: true, order: updated });

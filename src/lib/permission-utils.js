@@ -94,6 +94,13 @@ export const PERMISSION_IMPLICATIONS = {
     'schedules:update',
     'schedules:delete',
   ],
+  'finance:view': [
+    'finance:reconcile',
+    'finance:expenses',
+    'finance:accounts',
+    'finance:settings',
+    'finance:export',
+  ],
 };
 
 /**
@@ -175,5 +182,6 @@ export function getFirstAccessibleAdminRoute(can) {
   if (can('telegram:view') || can('events:telegram')) return '/admin/telegram';
   if (can('tiktok:view') || can('events:tiktok')) return '/admin/tiktok-live';
   if (can('tasks:view') || can('schedules:view') || can('tasks:overview_view')) return '/tasks';
+  if (can('finance:view')) return '/finance';
   return null;
 }

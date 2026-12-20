@@ -47,7 +47,10 @@ async function runReconcile() {
 
   for (const order of orders) {
     try {
-      const detail = await getBiteshipOrder(order.biteshipShipmentId);
+      const detail = await getBiteshipOrder(order.biteshipShipmentId, {
+        source: 'reconcile-cron',
+        orderId: order.id,
+      });
       const biteshipStatus = detail.status || null;
       const waybillId = detail.courier?.waybill_id || detail.waybill_id || null;
 

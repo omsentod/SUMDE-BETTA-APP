@@ -37,6 +37,7 @@ export default function LayoutWrapper({ children }) {
 
   const isAdminRoute = pathname.startsWith('/admin');
   const isTasksRoute = pathname.startsWith('/tasks');
+  const isFinanceRoute = pathname.startsWith('/finance');
   const isPrintableRoute =
     (pathname.includes('/admin/orders/') && pathname.endsWith('/label')) ||
     pathname === '/admin/orders/labels-batch' ||
@@ -47,8 +48,8 @@ export default function LayoutWrapper({ children }) {
     return <main>{children}</main>;
   }
 
-  if (isTasksRoute) {
-    // Standalone mobile-first Task Manager workspace (no store header/footer, no admin sidebar)
+  if (isTasksRoute || isFinanceRoute) {
+    // Standalone mobile-first workspace (no store header/footer, no admin sidebar)
     return (
       <div className={styles.tasksShell} data-theme={theme}>
         {children}

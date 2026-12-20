@@ -54,13 +54,12 @@ This document defines the strict aesthetic standard for SUMDE-BETTA. It codifies
   - *Confirm*: Solid background (`var(--primary)` or `#EF4444` for danger). No 3D gradients.
 - **Rule**: NEVER center giant warning emojis or badge titles like `"SUMDE BETTA • KONFIRMASI"`.
 
-### C. Dropdown Selects (`select`, `SearchableSelect`)
-- **Appearance**: Always `appearance: none; -webkit-appearance: none;`.
-- **Chevron**: Inline SVG data-URI with brand accent (`#FF6B35`), positioned `right 0.875rem center`.
-- **SearchableSelect Popover**:
-  - Max height `260px` with custom slim scrollbar.
-  - Search input pinned at top with auto-focus.
-  - Arrow icon: Vector SVG `<polyline points="6 9 12 15 18 9" />` that rotates 180deg when open (NEVER raw `▼`).
+### C. Dropdown Selects (`FinanceSelect`, `OrderSelect`, `LiveSelect`, `CourierSelect`, `SearchableSelect`)
+- **Ban Native `<select>` OS Popups**: Never rely on plain browser-default `<select>` dropdowns in interactive UI; build/reuse a designed custom select component (see skill `design-taste-frontend`).
+- **Desktop (`>= 768px`)**: Portal-anchored floating `listbox` popover with subtle border, layered elevation shadow, hover/keyboard highlight, active checkmark, and auto-flip upward when near the viewport bottom.
+- **Mobile (`<= 767px`)**: Bottom-sheet overlay with blurred backdrop, drag handle, sheet header + close button, and `>= 44px` option rows.
+- **Searchable Option Filtering**: Support inline search input (auto-focused on open) when option lists have 7+ items or `searchable` is enabled.
+- **Chevron**: Vector SVG `<polyline points="6 9 12 15 18 9" />` that rotates `180deg` when open (NEVER raw `▼`).
 
 ### D. Empty States
 - **Layout**: Always `display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem;`.

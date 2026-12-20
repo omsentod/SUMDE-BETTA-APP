@@ -33,7 +33,16 @@ const isFreshPrisma = existingPrisma &&
   existingPrisma._runtimeDataModel?.models?.FarmTask?.fields?.some((f) => f.name === 'assignedUsersJson') &&
   existingPrisma._runtimeDataModel?.models?.FarmTaskLog?.fields?.some((f) => f.name === 'assignedUsersJson') &&
   existingPrisma._runtimeDataModel?.models?.OrderAutomationSetting?.fields?.some((f) => f.name === 'packingAssigneeIdsJson') &&
-  existingPrisma._runtimeDataModel?.models?.TikTokAccount?.fields?.some((f) => f.name === 'themePreset');
+  existingPrisma._runtimeDataModel?.models?.TikTokAccount?.fields?.some((f) => f.name === 'themePreset') &&
+  existingPrisma.financeSetting &&
+  existingPrisma.financeAccount &&
+  existingPrisma.financeSettlement &&
+  existingPrisma.financeEntry &&
+  existingPrisma.financeOpname &&
+  existingPrisma.biteshipApiCache &&
+  existingPrisma.biteshipApiLog &&
+  existingPrisma._runtimeDataModel?.models?.Order?.fields?.some((f) => f.name === 'dokuSettlementId') &&
+  existingPrisma._runtimeDataModel?.models?.Order?.fields?.some((f) => f.name === 'shippingBaseFee');
 
 const prisma = isFreshPrisma ? existingPrisma : new PrismaClient({
   log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],

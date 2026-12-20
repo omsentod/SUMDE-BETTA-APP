@@ -1,7 +1,6 @@
 'use client';
 
 import { Suspense, useState, useMemo, useCallback, useEffect } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useTheme } from '@/context/ThemeContext';
@@ -27,6 +26,8 @@ import {
 } from '@/data/dummyTasks';
 import TasksProfileMenu from './TasksProfileMenu';
 import TasksBottomNav from './TasksBottomNav';
+import TasksSidebar from './TasksSidebar';
+import TasksSelect from './TasksSelect';
 import ScheduleTimelineView from './ScheduleTimelineView';
 import ManagementModule from './ManagementModule';
 import TaskReportsModule from './TaskReportsModule';
@@ -37,6 +38,17 @@ import BreedingModule from './BreedingModule';
 import TaskPicStack from './TaskPicStack';
 import useTasksRealtime from './useTasksRealtime';
 import styles from './tasks.module.css';
+
+const KANBAN_GROUPING_OPTIONS = [
+  { value: 'status', label: 'Status Alur' },
+  { value: 'division', label: 'Divisi Farm' },
+];
+
+const TASK_TYPE_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'Semua Agenda' },
+  { value: 'ROUTINE', label: 'Rutin Harian Kerja' },
+  { value: 'ADHOC', label: 'Dadakan (Hari Ini)' },
+];
 
 function emitSessionExpired() {
   if (typeof window !== 'undefined') {
@@ -481,6 +493,13 @@ function TasksPageContent() {
       setIsSidebarCollapsed((prev) => !prev);
     }
   }, []);
+
+  const handleToggleDesktopCollapse = useCallback(() => {
+    setIsSidebarCollapsed((prev) => !prev);
+  }, []);
+
+  const handleCloseSidebar = useCallback(() => setIsSidebarOpen(false), []);
+  const handleToggleFarmMenu = useCallback(() => setIsFarmMenuOpen((prev) => !prev), []);
 
   const handleOpenDetailTask = useCallback(
     (task) => {
@@ -1218,245 +1237,28 @@ function TasksPageContent() {
 
       {/* 2. Workspace Shell: Sidebar + Main Content */}
       <div className={styles.appBody}>
-        {isSidebarOpen && (
-          <div className={styles.sidebarBackdrop} onClick={() => setIsSidebarOpen(false)} />
-        )}
-
-        <aside
-          className={`${styles.sidebar} ${isSidebarOpen ? styles.sidebarOpen : ''} ${
-            isSidebarCollapsed ? styles.sidebarCollapsed : ''
-          }`}
-        >
-          <div className={styles.sidebarInner}>
-            {/* Section 1: Manajemen Tugas */}
-            <div className={styles.sidebarSection}>
-              <div className={styles.sidebarSectionTitle}>Manajemen Tugas</div>
-              <div className={styles.sidebarNav}>
-                <button
-                  type="button"
-                  className={`${styles.sidebarNavItem} ${
-                    activeTab === 'home' ? styles.sidebarNavItemActive : ''
-                  }`}
-                  onClick={() => handleSelectTab('home')}
-                >
-                  <div className={styles.sidebarItemLeft}>
-                    <span className={styles.sidebarItemIcon}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M9 11l3 3L22 4" />
-                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-                      </svg>
-                    </span>
-                    <span className={styles.sidebarItemLabel}>Ringkasan Task</span>
-                  </div>
-                </button>
-
-                {canViewBoard && (
-                  <button
-                    type="button"
-                    className={`${styles.sidebarNavItem} ${
-                      activeTab === 'tasks' ? styles.sidebarNavItemActive : ''
-                    }`}
-                    onClick={() => handleSelectTab('tasks')}
-                  >
-                    <div className={styles.sidebarItemLeft}>
-                      <span className={styles.sidebarItemIcon}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="3" y="3" width="18" height="18" rx="2" />
-                          <path d="M8 7v10" />
-                          <path d="M16 7v6" />
-                        </svg>
-                      </span>
-                      <span className={styles.sidebarItemLabel}>Board &amp; List Tugas</span>
-                    </div>
-                    <span
-                      className={`${styles.sidebarItemBadge} ${
-                        activeTab === 'tasks' ? styles.sidebarItemBadgeActive : ''
-                      }`}
-                    >
-                      {totalCount}
-                    </span>
-                  </button>
-                )}
-
-                {canAccessManagement && (
-                  <button
-                    type="button"
-                    className={`${styles.sidebarNavItem} ${
-                      activeTab === 'manage' ? styles.sidebarNavItemActive : ''
-                    }`}
-                    onClick={() => handleSelectTab('manage')}
-                  >
-                    <div className={styles.sidebarItemLeft}>
-                      <span className={styles.sidebarItemIcon}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 20h9" />
-                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                        </svg>
-                      </span>
-                      <span className={styles.sidebarItemLabel}>Manajemen Task & Shift</span>
-                    </div>
-                  </button>
-                )}
-
-                {canViewReports && (
-                  <button
-                    type="button"
-                    className={`${styles.sidebarNavItem} ${
-                      activeTab === 'reports' ? styles.sidebarNavItemActive : ''
-                    }`}
-                    onClick={() => handleSelectTab('reports')}
-                  >
-                    <div className={styles.sidebarItemLeft}>
-                      <span className={styles.sidebarItemIcon}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="18" y1="20" x2="18" y2="10" />
-                          <line x1="12" y1="20" x2="12" y2="4" />
-                          <line x1="6" y1="20" x2="6" y2="14" />
-                        </svg>
-                      </span>
-                      <span className={styles.sidebarItemLabel}>Laporan Divisi & PIC</span>
-                    </div>
-                  </button>
-                )}
-
-                {canViewOverview && (
-                  <button
-                    type="button"
-                    className={`${styles.sidebarNavItem} ${
-                      activeTab === 'overview' ? styles.sidebarNavItemActive : ''
-                    }`}
-                    onClick={() => handleSelectTab('overview')}
-                  >
-                    <div className={styles.sidebarItemLeft}>
-                      <span className={styles.sidebarItemIcon}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M3 3v18h18" />
-                          <rect x="7" y="10" width="3" height="7" rx="0.5" />
-                          <rect x="12" y="6" width="3" height="11" rx="0.5" />
-                          <rect x="17" y="13" width="3" height="4" rx="0.5" />
-                        </svg>
-                      </span>
-                      <span className={styles.sidebarItemLabel}>Grafik &amp; Ringkasan</span>
-                    </div>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Section 2: Inventaris & Kartu Stok */}
-            {(canViewPacking || canViewBreeding) && (
-              <div className={styles.sidebarSection}>
-                <div className={styles.sidebarSectionTitle}>Inventaris &amp; Kartu Stok</div>
-                <div className={styles.sidebarNav}>
-                  {canViewPacking && (
-                    <button
-                      type="button"
-                      className={`${styles.sidebarNavItem} ${
-                        activeTab === 'packing' ? styles.sidebarNavItemActive : ''
-                      }`}
-                      onClick={() => handleSelectTab('packing')}
-                    >
-                      <div className={styles.sidebarItemLeft}>
-                        <span className={styles.sidebarItemIcon}>
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                            <line x1="12" y1="22.08" x2="12" y2="12" />
-                          </svg>
-                        </span>
-                        <span className={styles.sidebarItemLabel}>Kartu Stok Packing</span>
-                      </div>
-                    </button>
-                  )}
-
-                  {canViewBreeding && (
-                    <div className={styles.sidebarGroupBlock}>
-                      <button
-                        type="button"
-                        className={`${styles.sidebarNavItem} ${
-                          activeTab === 'breeding' ? styles.sidebarNavItemActive : ''
-                        }`}
-                        aria-expanded={isFarmMenuOpen}
-                        onClick={() => setIsFarmMenuOpen((prev) => !prev)}
-                      >
-                        <div className={styles.sidebarItemLeft}>
-                          <span className={styles.sidebarItemIcon}>
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                              <circle cx="12" cy="12" r="10" />
-                              <path d="M8 12s1.5-2 4-2 4 2 4 2-1.5 2-4 2-4-2-4-2z" />
-                            </svg>
-                          </span>
-                          <span className={styles.sidebarItemLabel}>Kartu Stok Ikan &amp; Farm</span>
-                        </div>
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className={`${styles.sidebarChevron} ${
-                            isFarmMenuOpen ? styles.sidebarChevronOpen : ''
-                          }`}
-                          aria-hidden="true"
-                        >
-                          <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                      </button>
-
-                      {isFarmMenuOpen && (
-                        <div className={styles.sidebarSubNav}>
-                          {canViewBreederSection && (
-                            <button
-                              type="button"
-                              className={`${styles.sidebarSubItem} ${
-                                activeTab === 'breeding' && activeFarmSection === 'breeder'
-                                  ? styles.sidebarSubItemActive
-                                  : ''
-                              }`}
-                              onClick={() => handleSelectFarmSection('breeder')}
-                            >
-                              <span className={styles.sidebarItemLabel}>Breeder (Ember &amp; Lubuk)</span>
-                            </button>
-                          )}
-                          {canViewGroomerSection && (
-                            <button
-                              type="button"
-                              className={`${styles.sidebarSubItem} ${
-                                activeTab === 'breeding' && activeFarmSection === 'groomer'
-                                  ? styles.sidebarSubItemActive
-                                  : ''
-                              }`}
-                              onClick={() => handleSelectFarmSection('groomer')}
-                            >
-                              <span className={styles.sidebarItemLabel}>Groomer (Rak &amp; Katalog)</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Section 3: Hak Akses (Admin & Role Managers only) */}
-            {canManageRoles && (
-              <div className={styles.sidebarSection}>
-                <div className={styles.sidebarSectionTitle}>Hak Akses</div>
-                <Link href="/admin/users?tab=roles" className={styles.sidebarAccessLink}>
-                  <span>Kelola Akses Task</span>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    <path d="m9 12 2 2 4-4" />
-                  </svg>
-                </Link>
-              </div>
-            )}
-          </div>
-        </aside>
+        <TasksSidebar
+          activeTab={activeTab}
+          activeFarmSection={activeFarmSection}
+          onSelectTab={handleSelectTab}
+          onSelectFarmSection={handleSelectFarmSection}
+          isOpen={isSidebarOpen}
+          onClose={handleCloseSidebar}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={handleToggleDesktopCollapse}
+          isFarmMenuOpen={isFarmMenuOpen}
+          onToggleFarmMenu={handleToggleFarmMenu}
+          totalCount={totalCount}
+          canViewBoard={canViewBoard}
+          canAccessManagement={canAccessManagement}
+          canViewReports={canViewReports}
+          canViewOverview={canViewOverview}
+          canViewPacking={canViewPacking}
+          canViewBreeding={canViewBreeding}
+          canViewBreederSection={canViewBreederSection}
+          canViewGroomerSection={canViewGroomerSection}
+          canManageRoles={canManageRoles}
+        />
 
         {/* Main Content Area */}
         <main
@@ -1482,58 +1284,35 @@ function TasksPageContent() {
                   <div className={styles.subBarInner}>
                     <div className={styles.controlsLeft}>
                       {viewMode === 'board' && (
-                        <div className={styles.filterPillWrapper}>
-                          <span className={styles.filterPillLabel}>Kolom:</span>
-                          <select
-                            className={styles.filterPillSelect}
-                            value={kanbanGrouping}
-                            onChange={(e) => setKanbanGrouping(e.target.value)}
-                            aria-label="Pengelompokan Kolom Board"
-                          >
-                            <option value="status">Status Alur</option>
-                            <option value="division">Divisi Farm</option>
-                          </select>
-                          <svg className={styles.filterPillChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="6 9 12 15 18 9" />
-                          </svg>
-                        </div>
+                        <TasksSelect
+                          variant="filter"
+                          prefixLabel="Kolom:"
+                          ariaLabel="Pengelompokan Kolom Board"
+                          value={kanbanGrouping}
+                          onChange={setKanbanGrouping}
+                          options={KANBAN_GROUPING_OPTIONS}
+                        />
                       )}
 
-                      <div className={styles.filterPillWrapper}>
-                        <span className={styles.filterPillLabel}>Agenda:</span>
-                        <select
-                          className={styles.filterPillSelect}
-                          value={taskTypeFilter}
-                          onChange={(e) => setTaskTypeFilter(e.target.value)}
-                          aria-label="Filter Tipe Agenda"
-                        >
-                          <option value="ALL">Semua Agenda</option>
-                          <option value="ROUTINE">Rutin Harian Kerja</option>
-                          <option value="ADHOC">Dadakan (Hari Ini)</option>
-                        </select>
-                        <svg className={styles.filterPillChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                      </div>
+                      <TasksSelect
+                        variant="filter"
+                        prefixLabel="Agenda:"
+                        ariaLabel="Filter Tipe Agenda"
+                        value={taskTypeFilter}
+                        onChange={setTaskTypeFilter}
+                        options={TASK_TYPE_FILTER_OPTIONS}
+                        highlightActive={taskTypeFilter !== 'ALL'}
+                      />
 
-                      <div className={styles.filterPillWrapper}>
-                        <span className={styles.filterPillLabel}>Divisi:</span>
-                        <select
-                          className={styles.filterPillSelect}
-                          value={selectedDivision}
-                          onChange={(e) => setSelectedDivision(e.target.value)}
-                          aria-label="Filter Divisi"
-                        >
-                          {filterDivisionOptions.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.label}
-                            </option>
-                          ))}
-                        </select>
-                        <svg className={styles.filterPillChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                      </div>
+                      <TasksSelect
+                        variant="filter"
+                        prefixLabel="Divisi:"
+                        ariaLabel="Filter Divisi"
+                        value={selectedDivision}
+                        onChange={setSelectedDivision}
+                        options={filterDivisionOptions.map((d) => ({ value: d.id, label: d.label }))}
+                        highlightActive={selectedDivision !== 'ALL'}
+                      />
 
                       {hasActiveFilters && (
                         <button

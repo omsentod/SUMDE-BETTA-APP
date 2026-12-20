@@ -206,8 +206,16 @@ model Order {
   user               User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   subtotal           Float     @default(0)
   shippingFee        Float     @default(0)
+  shippingBaseFee    Float?
+  shippingSurcharge  Float?
+  actualShippingCost Float?
   paymentFee         Float     @default(0)
   paymentMethod      String?
+  dokuEstimatedFee   Float?
+  dokuActualFee      Float?
+  dokuSettledAt      DateTime?
+  dokuSettlementId   String?
+  dokuSettlement     FinanceSettlement? @relation(fields: [dokuSettlementId], references: [id], onDelete: SetNull)
   total              Float
   shippingCourier    String?
   shippingService    String?
@@ -240,10 +248,13 @@ model Order {
   updatedAt          DateTime  @updatedAt
   items              OrderItem[]
   tiktokLiveBasket   TikTokLiveBasket?
+  biteshipApiLogs    BiteshipApiLog[]
 
   @@index([orderSource])
   @@index([packingStatus])
   @@index([paidAt])
+  @@index([dokuSettlementId])
+  @@index([dokuSettledAt])
 }
 
 model OrderItem {
@@ -804,6 +815,152 @@ model FishStockInjection {
 
   @@index([productId, injectedAt])
   @@index([rackGroupId])
+}
+
+model FinanceSetting {
+  id                           String   @id @default("default")
+  biteshipPlan                 String   @default("STARTER") // STARTER | GROW | SCALE
+  biteshipRatesFee             Float    @default(5)
+  biteshipTrackingFee          Float    @default(10)
+  biteshipMapsFee              Float    @default(2)
+  biteshipOrderDetailFee       Float    @default(0)
+  biteshipCreateOrderFee       Float    @default(0)
+  biteshipRatesCacheMinutes    Int      @default(10)
+  biteshipTrackingCacheMinutes Int      @default(15)
+  dokuQrisThreshold            Float    @default(100000)
+  dokuQrisFlatBelow            Float    @default(555)
+  dokuQrisPercentAbove         Float    @default(0.7)
+  dokuQrisAboveAddVat          Boolean  @default(true)
+  dokuVaDefaultFee             Float    @default(4440)
+  dokuVaBcaFee                 Float    @default(4995)
+  dokuEwalletPercent           Float    @default(1.665)
+  dokuRetailFee                Float    @default(5550)
+  dokuPayoutFee                Float    @default(0)
+  updatedById                  String?
+  updatedAt                    DateTime @updatedAt
+}
+
+model FinanceAccount {
+  id             String              @id @default(uuid())
+  code           String              @unique
+  name           String
+  accountType    String              // BANK | GATEWAY_ESCROW | SHIPPING_WALLET | CASH
+  openingBalance Float               @default(0)
+  isSystem       Boolean             @default(false)
+  isArchived     Boolean             @default(false)
+  notes          String?             @db.Text
+  sortOrder      Int                 @default(0)
+  entriesOut     FinanceEntry[]      @relation("FinanceEntrySource")
+  entriesIn      FinanceEntry[]      @relation("FinanceEntryDest")
+  settlements    FinanceSettlement[]
+  opnames        FinanceOpname[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([accountType, isArchived])
+  @@index([sortOrder])
+}
+
+model FinanceSettlement {
+  id                   String         @id @default(uuid())
+  batchCode            String         @unique
+  targetAccountId      String
+  targetAccount        FinanceAccount @relation(fields: [targetAccountId], references: [id], onDelete: Restrict)
+  orderCount           Int            @default(0)
+  grossAmount          Float
+  expectedGatewayFee   Float          @default(0)
+  actualGatewayFee     Float          @default(0)
+  payoutTransferFee    Float          @default(0)
+  netSettledAmount     Float
+  customerPaidFeeTotal Float          @default(0)
+  feeVariance          Float          @default(0)
+  settledAt            DateTime       @default(now())
+  notes                String?        @db.Text
+  createdById          String?
+  createdByName        String?
+  orders               Order[]
+  createdAt            DateTime       @default(now())
+
+  @@index([targetAccountId, settledAt])
+  @@index([settledAt])
+}
+
+model FinanceEntry {
+  id            String          @id @default(uuid())
+  entryType     String          // EXPENSE | INCOME | TRANSFER | ADJUSTMENT
+  category      String
+  amount        Float
+  accountId     String
+  account       FinanceAccount  @relation("FinanceEntrySource", fields: [accountId], references: [id], onDelete: Restrict)
+  toAccountId   String?
+  toAccount     FinanceAccount? @relation("FinanceEntryDest", fields: [toAccountId], references: [id], onDelete: SetNull)
+  title         String
+  description   String?         @db.Text
+  referenceCode String?
+  orderId       String?
+  isRecurring   Boolean         @default(false)
+  occurredAt    DateTime        @default(now())
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([entryType, occurredAt])
+  @@index([category, occurredAt])
+  @@index([accountId, occurredAt])
+  @@index([toAccountId, occurredAt])
+}
+
+model FinanceOpname {
+  id              String         @id @default(uuid())
+  accountId       String
+  account         FinanceAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expectedBalance Float
+  actualBalance   Float
+  variance        Float
+  notes           String?        @db.Text
+  checkedAt       DateTime       @default(now())
+  checkedById     String?
+  checkedByName   String?
+  createdAt       DateTime       @default(now())
+
+  @@index([accountId, checkedAt])
+  @@index([checkedAt])
+}
+
+model BiteshipApiCache {
+  cacheKey     String   @id
+  endpointType String   // RATES | TRACKING
+  payloadJson  Json
+  isTerminal   Boolean  @default(false)
+  hitCount     Int      @default(0)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([endpointType, expiresAt])
+}
+
+model BiteshipApiLog {
+  id             String   @id @default(uuid())
+  endpointType   String   // RATES | TRACKING | ORDER_DETAIL | MAPS | CREATE_ORDER
+  source         String
+  cacheStatus    String   // MISS_API_HIT | CACHE_HIT | TERMINAL_CACHE | ERROR
+  apiCost        Float    @default(0)
+  savedCost      Float    @default(0)
+  orderId        String?
+  order          Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  waybillId      String?
+  courierCode    String?
+  postalCode     String?
+  requestSummary String?
+  httpStatus     Int?
+  durationMs     Int?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([endpointType, cacheStatus])
+  @@index([orderId])
 }
 
 

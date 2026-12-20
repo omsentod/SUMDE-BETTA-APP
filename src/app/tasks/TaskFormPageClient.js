@@ -9,6 +9,7 @@ import { canUser } from '@/lib/permission-utils';
 import { LEGACY_DIVISION_LABELS } from '@/lib/taskValidation';
 import SubPageShell from './SubPageShell';
 import PicCombobox from './PicCombobox';
+import TasksSelect from './TasksSelect';
 import styles from './subpage.module.css';
 
 const MANUAL_ROUTE_VALUE = '__MANUAL__';
@@ -306,55 +307,49 @@ function InnerTaskForm({
 
         <div className={styles.formField}>
           <label className={styles.fieldLabel}>Induk Shift (Opsional)</label>
-          <select
-            className={styles.selectInput}
+          <TasksSelect
+            ariaLabel="Induk Shift"
             value={formShiftId}
-            onChange={(e) => setFormShiftId(e.target.value)}
-          >
-            <option value="">Tanpa Shift Spesifik</option>
-            {shifts.map((shift) => (
-              <option key={shift.id} value={shift.id}>
-                {shift.name} ({shift.startTime} - {shift.endTime})
-              </option>
-            ))}
-          </select>
+            onChange={setFormShiftId}
+            options={[
+              { value: '', label: 'Tanpa Shift Spesifik' },
+              ...shifts.map((shift) => ({
+                value: shift.id,
+                label: `${shift.name} (${shift.startTime} - ${shift.endTime})`,
+              })),
+            ]}
+          />
         </div>
       </div>
 
       <div className={styles.formGrid2}>
         <div className={styles.formField}>
           <label className={styles.fieldLabel}>Divisi</label>
-          <select
-            className={styles.selectInput}
+          <TasksSelect
+            ariaLabel="Divisi"
             value={formDivision}
-            onChange={(e) => handleDivisionChange(e.target.value)}
-          >
-            {divisionOptions.map((div) => (
-              <option key={div.id} value={div.id}>
-                {div.label}
-              </option>
-            ))}
-          </select>
+            onChange={handleDivisionChange}
+            options={divisionOptions.map((div) => ({ value: div.id, label: div.label }))}
+          />
         </div>
 
         <div className={styles.formField}>
           <label className={styles.fieldLabel}>Prioritas</label>
-          <select
-            className={styles.selectInput}
+          <TasksSelect
+            ariaLabel="Prioritas"
             value={formTaskType === 'ADHOC' ? 'URGENT' : formPriority}
-            onChange={(e) => setFormPriority(e.target.value)}
+            onChange={setFormPriority}
             disabled={formTaskType === 'ADHOC'}
-          >
-            {formTaskType === 'ADHOC' ? (
-              <option value="URGENT">Mendesak (Otomatis)</option>
-            ) : (
-              <>
-                <option value="NORMAL">Normal</option>
-                <option value="HIGH">Tinggi</option>
-                <option value="URGENT">Mendesak</option>
-              </>
-            )}
-          </select>
+            options={
+              formTaskType === 'ADHOC'
+                ? [{ value: 'URGENT', label: 'Mendesak (Otomatis)' }]
+                : [
+                    { value: 'NORMAL', label: 'Normal' },
+                    { value: 'HIGH', label: 'Tinggi' },
+                    { value: 'URGENT', label: 'Mendesak' },
+                  ]
+            }
+          />
         </div>
       </div>
 
@@ -386,25 +381,25 @@ function InnerTaskForm({
       {mode === 'edit' && (
         <div className={styles.formField}>
           <label className={styles.fieldLabel}>Status Kolom</label>
-          <select
-            className={styles.selectInput}
+          <TasksSelect
+            ariaLabel="Status Kolom"
             value={formStatus}
-            onChange={(e) => setFormStatus(e.target.value)}
-          >
-            <option value="TODO">1. Antrean / Mendesak (To-Do)</option>
-            <option value="IN_PROGRESS">2. Sedang Berjalan (In Progress)</option>
-            <option value="COMPLETED">3. Selesai (Completed)</option>
-          </select>
+            onChange={setFormStatus}
+            options={[
+              { value: 'TODO', label: '1. Antrean / Mendesak (To-Do)' },
+              { value: 'IN_PROGRESS', label: '2. Sedang Berjalan (In Progress)' },
+              { value: 'COMPLETED', label: '3. Selesai (Completed)' },
+            ]}
+          />
         </div>
       )}
 
       <div className={styles.formField}>
         <label className={styles.fieldLabel}>Tautan Cepat ke Admin (Opsional)</label>
-        <select
-          className={styles.selectInput}
+        <TasksSelect
+          ariaLabel="Tautan Cepat ke Admin"
           value={isManualRoute ? MANUAL_ROUTE_VALUE : formActionRoute}
-          onChange={(e) => {
-            const value = e.target.value;
+          onChange={(value) => {
             setRouteError('');
             if (value === MANUAL_ROUTE_VALUE) {
               setIsManualRoute(true);
@@ -418,15 +413,12 @@ function InnerTaskForm({
             setFormActionRoute(value);
             setFormActionLabel(extractActionLabel(value));
           }}
-        >
-          <option value="">Tanpa Tautan Admin</option>
-          {PRESET_ACTION_ROUTES.map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-          <option value={MANUAL_ROUTE_VALUE}>Input Manual (Path Internal...)</option>
-        </select>
+          options={[
+            { value: '', label: 'Tanpa Tautan Admin' },
+            ...PRESET_ACTION_ROUTES.map((item) => ({ value: item.value, label: item.label })),
+            { value: MANUAL_ROUTE_VALUE, label: 'Input Manual (Path Internal...)' },
+          ]}
+        />
       </div>
 
       {isManualRoute && (

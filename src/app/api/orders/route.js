@@ -8,6 +8,8 @@ import { hasPermission } from '@/lib/permissions';
 import { getEffectiveUnitPrice } from '@/lib/wholesale';
 import { sweepExpiredPendingOrders } from '@/lib/orderExpiry';
 import { getVariantUnitCount, validatePooledStockDemand } from '@/lib/variants';
+import { getFinanceShippingSetting } from '@/lib/biteshipTelemetry';
+import { calculateEstimatedDokuFee } from '@/lib/financeConstants';
 
 export async function GET(request) {
   try {
@@ -148,6 +150,7 @@ export async function POST(request) {
       items: normalized,
       courier: shipping.courier,
       service: shipping.service,
+      source: 'order-validate',
     });
     if (!rate) {
       return NextResponse.json(
@@ -156,10 +159,14 @@ export async function POST(request) {
       );
     }
     const shippingFee = Number(rate.price) || 0;
+    const shippingBaseFee = Number(rate.base_price ?? rate.price) || 0;
+    const shippingSurcharge = Number(rate.surcharge) || 0;
     // Payment gateway admin fee — calculated server-side on subtotal + shipping.
     // Flat methods (QRIS Rp 1.000, VA Rp 4.000, Alfa Rp 5.000, Indomaret Rp 6.500) use nominal.
     const paymentFee = calcPaymentFee(paymentMethod, subtotal + shippingFee);
     const total = subtotal + shippingFee + paymentFee;
+    const financeSetting = await getFinanceShippingSetting();
+    const dokuEstimatedFee = calculateEstimatedDokuFee(paymentMethod, total, financeSetting);
 
     // Attribute the order to the logged-in user (guest checkout => null).
     // userId is taken from the session, never trusted from the request body.
@@ -172,7 +179,8 @@ export async function POST(request) {
       const newOrder = await tx.order.create({
         data: {
           status: 'PENDING',
-          subtotal, shippingFee, paymentFee, paymentMethod, total,
+          subtotal, shippingFee, shippingBaseFee, shippingSurcharge,
+          paymentFee, paymentMethod, dokuEstimatedFee, total,
           shippingCourier: rate.courier_code,
           shippingService: rate.courier_service_code,
           shippingEta: rate.duration || null,
