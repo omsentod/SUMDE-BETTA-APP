@@ -42,7 +42,7 @@ export default function FinanceAccountsTab({
   const [opnameAcc, setOpnameAcc] = useState(null);
   const [actualBal, setActualBal] = useState('');
   const [opnameNote, setOpnameNote] = useState('');
-  const [autoAdjust, setAutoAdjust] = useState(false);
+  const [autoAdjust, setAutoAdjust] = useState(true);
   const [savingOpname, setSavingOpname] = useState(false);
 
   const [reloadTick, setReloadTick] = useState(0);
@@ -136,7 +136,7 @@ export default function FinanceAccountsTab({
     setOpnameAcc(acc);
     setActualBal(String(acc.expectedBalance ?? 0));
     setOpnameNote('');
-    setAutoAdjust(false);
+    setAutoAdjust(true);
   };
 
   const handleSaveOpname = async (e) => {
@@ -156,7 +156,7 @@ export default function FinanceAccountsTab({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan opname.');
-      toast.success('Opname saldo real dicatat.');
+      toast.success(data.variance === 0 ? 'Opname dicatat; saldo sistem sudah sesuai.' : data.adjustmentEntry ? 'Saldo sistem disesuaikan mengikuti saldo real.' : 'Opname dicatat tanpa mengubah saldo sistem.');
       setOpnameAcc(null);
       loadOpnames();
       onGlobalRefresh();
@@ -655,7 +655,7 @@ export default function FinanceAccountsTab({
                   checked={autoAdjust}
                   onChange={(e) => setAutoAdjust(e.target.checked)}
                 />
-                <span>Buat jurnal penyesuaian otomatis sebesar selisihnya</span>
+                <span>Sesuaikan saldo sistem ke saldo real (buat jurnal penyesuaian otomatis)</span>
               </label>
             </div>
           </form>

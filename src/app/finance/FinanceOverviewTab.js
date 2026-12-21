@@ -39,7 +39,7 @@ export default function FinanceOverviewTab({ overview, loading, canReconcile, on
   const [opnameAccount, setOpnameAccount] = useState(null);
   const [actualInput, setActualInput] = useState('');
   const [opnameNotes, setOpnameNotes] = useState('');
-  const [autoAdjust, setAutoAdjust] = useState(false);
+  const [autoAdjust, setAutoAdjust] = useState(true);
   const [savingOpname, setSavingOpname] = useState(false);
 
   if (loading && !overview) {
@@ -53,7 +53,7 @@ export default function FinanceOverviewTab({ overview, loading, canReconcile, on
     setOpnameAccount(acc);
     setActualInput(String(acc.expectedBalance ?? 0));
     setOpnameNotes('');
-    setAutoAdjust(false);
+    setAutoAdjust(true);
   };
 
   const handleSaveOpname = async (e) => {
@@ -73,7 +73,7 @@ export default function FinanceOverviewTab({ overview, loading, canReconcile, on
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan opname.');
-      toast.success('Hasil cek saldo real berhasil dicatat.');
+      toast.success(data.variance === 0 ? 'Opname dicatat; saldo sistem sudah sesuai.' : data.adjustmentEntry ? 'Saldo sistem disesuaikan mengikuti saldo real.' : 'Opname dicatat tanpa mengubah saldo sistem.');
       setOpnameAccount(null);
       onRefresh();
     } catch (err) {
@@ -510,7 +510,7 @@ export default function FinanceOverviewTab({ overview, loading, canReconcile, on
                   checked={autoAdjust}
                   onChange={(e) => setAutoAdjust(e.target.checked)}
                 />
-                <span>Otomatis buat jurnal penyesuaian agar saldo sistem sama dengan real</span>
+                <span>Sesuaikan saldo sistem ke saldo real (buat jurnal penyesuaian otomatis)</span>
               </label>
             </div>
           </form>
