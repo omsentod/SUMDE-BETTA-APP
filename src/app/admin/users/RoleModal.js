@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useToast } from '@/context/ToastContext';
 import ToggleSwitch from '@/components/admin/ToggleSwitch';
+import { applyCssVars } from './userUiHelpers';
 import styles from './roles.module.css';
 
 const ROLE_COLOR_PRESETS = [
@@ -133,6 +134,20 @@ export default function RoleModal({ isOpen, onClose, onSaved, role, systemPermis
       })
       .filter(Boolean);
   }, [systemPermissions, searchQuery]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -282,7 +297,7 @@ export default function RoleModal({ isOpen, onClose, onSaved, role, systemPermis
                   />
                   <span
                     className={styles.colorSwatchDisc}
-                    style={{ '--swatch-color': isValidHex(color) ? color : '#3B82F6' }}
+                    ref={applyCssVars({ '--swatch-color': isValidHex(color) ? color : '#3B82F6' })}
                   />
                 </label>
 
@@ -312,7 +327,7 @@ export default function RoleModal({ isOpen, onClose, onSaved, role, systemPermis
                         key={preset.hex}
                         type="button"
                         className={`${styles.presetSwatchItem} ${isSelected ? styles.presetSwatchItemActive : ''}`}
-                        style={{ '--preset-color': preset.hex }}
+                        ref={applyCssVars({ '--preset-color': preset.hex })}
                         onClick={() => handleColorChange(preset.hex)}
                         title={preset.name}
                         aria-label={preset.name}
@@ -325,7 +340,7 @@ export default function RoleModal({ isOpen, onClose, onSaved, role, systemPermis
                 <div className={styles.previewBadgeContainer}>
                   <span
                     className={styles.rolePreviewBadge}
-                    style={{ '--role-color': isValidHex(color) ? color : '#3B82F6' }}
+                    ref={applyCssVars({ '--role-color': isValidHex(color) ? color : '#3B82F6' })}
                   >
                     <span className={styles.rolePreviewDot} />
                     {name.trim() || 'Label Role'}

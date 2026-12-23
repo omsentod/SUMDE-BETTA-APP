@@ -132,23 +132,23 @@ export default function UserAddressesTab({ userId, addresses = [], onAddressChan
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <h4 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-main)' }}>
+      <div className={styles.tabBlockHeader}>
+        <h4 className={styles.tabSectionHeading}>
           Daftar Alamat Pengiriman ({addresses.length})
         </h4>
         {!editingAddr && (
           <button type="button" className={styles.btnPrimarySolid} onClick={openNewForm}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            Tambah Alamat
+            <span>Tambah Alamat</span>
           </button>
         )}
       </div>
 
       {editingAddr && (
-        <div className={styles.sectionCard} style={{ marginBottom: '1.5rem' }}>
+        <div className={`${styles.sectionCard} ${styles.sectionCardSpaced}`}>
           <div className={styles.sectionHeader}>
             <h4 className={styles.sectionTitle}>
               {editingAddr === 'new' ? 'Tambah Alamat Baru' : `Edit Alamat: ${editingAddr.label}`}
@@ -285,20 +285,20 @@ export default function UserAddressesTab({ userId, addresses = [], onAddressChan
               </div>
 
               <div className={`${styles.inputGroup} ${styles.formGridFull}`}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                <label className={styles.checkboxLabel}>
                   <input
                     type="checkbox"
                     checked={form.isDefault}
                     onChange={(e) => setForm({ ...form, isDefault: e.target.checked })}
                   />
-                  <span style={{ fontSize: '0.8125rem', color: 'var(--text-main)', fontWeight: 500 }}>
+                  <span className={styles.checkboxText}>
                     Jadikan sebagai alamat pengiriman utama (default)
                   </span>
                 </label>
               </div>
             </div>
 
-            <div style={{ marginTop: '1.25rem', display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+            <div className={styles.formSubmitRow}>
               <button
                 type="button"
                 className={styles.btnSecondarySmall}
@@ -335,7 +335,7 @@ export default function UserAddressesTab({ userId, addresses = [], onAddressChan
                   <span className={styles.addressLabelBadge}>{addr.label}</span>
                   {addr.isDefault && <span className={styles.badgeDefaultAddress}>Utama</span>}
                 </div>
-                <div style={{ marginTop: '0.65rem' }}>
+                <div className={styles.addressBodyGroup}>
                   <div className={styles.addressRecipient}>{addr.recipientName}</div>
                   <div className={styles.addressPhone}>{addr.phone}</div>
                   <div className={styles.addressText}>

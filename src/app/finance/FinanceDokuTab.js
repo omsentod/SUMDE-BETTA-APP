@@ -135,7 +135,7 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
           <div>
             <h2 className={styles.cardTitle}>Dana Mengendap di DOKU ({unsettledOrders.length} Order)</h2>
             <p className={styles.cardSubtitle}>
-              Centang order yang sudah masuk ke rekening bank untuk memindahkan saldo DOKU
+              Order lunas tercatat otomatis dan fee di bawah adalah estimasi dari tarif DOKU. Setelah payout masuk ke rekening, pilih order terkait untuk mencatat penerimaannya.
             </p>
           </div>
           {canReconcile && unsettledOrders.length > 0 && (
@@ -155,13 +155,13 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
               {selectedIds.length} order dipilih · Bruto {formatIDR(selectionSummary.gross)}
             </span>
             <button type="button" className={styles.btnPrimary} onClick={openSettleModal}>
-              Cairkan ke Bank
+              Catat Dana Masuk
             </button>
           </div>
         )}
 
         {loading ? (
-          <div className={styles.loadingNote}>Memuat antrean settlement DOKU...</div>
+          <div className={styles.loadingNote}>Memuat order lunas DOKU...</div>
         ) : unsettledOrders.length === 0 ? (
           <div className={styles.emptyState}>
             <svg className={styles.emptyIcon} width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -169,7 +169,7 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
             </svg>
             <p className={styles.emptyTitle}>Semua order lunas sudah dicairkan</p>
             <p className={styles.emptyDesc}>
-              Tidak ada dana order yang masih mengendap di DOKU saat ini.
+              Tidak ada order lunas yang menunggu rekonsiliasi.
             </p>
           </div>
         ) : (
@@ -297,12 +297,12 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
         )}
       </div>
 
-      {/* Riwayat Settlement */}
+      {/* Riwayat internal pencatatan payout dan koreksi biaya aktual */}
       <div className={styles.card}>
         <div className={styles.cardHeader}>
           <div>
-            <h2 className={styles.cardTitle}>Riwayat Pencairan DOKU ke Rekening Bank</h2>
-            <p className={styles.cardSubtitle}>Catatan batch pencairan dana beserta selisih admin aktual</p>
+            <h2 className={styles.cardTitle}>Riwayat Pencatatan Dana Masuk DOKU</h2>
+            <p className={styles.cardSubtitle}>Riwayat payout bank yang sudah dicatat dan koreksi biaya aktual, bila ada.</p>
           </div>
         </div>
 
@@ -314,9 +314,9 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
               <line x1="14" y1="18" x2="14" y2="11" />
               <polygon points="12 2 20 7 4 7" />
             </svg>
-            <p className={styles.emptyTitle}>Belum ada riwayat settlement</p>
+            <p className={styles.emptyTitle}>Belum ada pencatatan dana masuk</p>
             <p className={styles.emptyDesc}>
-              Setelah DOKU mentransfer dana ke rekening bank, catat batch pencairannya di panel atas.
+              Setelah dana payout masuk ke rekening, pilih order lunas di atas untuk mencatat penerimaannya.
             </p>
           </div>
         ) : (
@@ -411,7 +411,7 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
 
       {modalOpen && (
         <FinanceModal
-          title="Catat Pencairan (Settlement) DOKU"
+          title="Catat Dana DOKU Masuk ke Bank"
           onClose={() => !submitting && setModalOpen(false)}
           footer={
             <>
@@ -429,7 +429,7 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
                 className={styles.btnPrimary}
                 disabled={submitting}
               >
-                {submitting ? 'Menyimpan...' : 'Konfirmasi Pencairan'}
+                {submitting ? 'Menyimpan...' : 'Simpan Pencatatan'}
               </button>
             </>
           }
@@ -522,7 +522,7 @@ export default function FinanceDokuTab({ canReconcile, onGlobalRefresh }) {
                 className={styles.input}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="No referensi settlement DOKU"
+                placeholder="Referensi payout atau mutasi bank (opsional)"
               />
             </div>
           </form>

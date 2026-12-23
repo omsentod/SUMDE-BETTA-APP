@@ -155,8 +155,8 @@ export default function FinanceSidebar({
       items: [
         {
           id: 'doku',
-          label: 'Settlement DOKU',
-          hint: 'Pencairan dana masuk bank',
+          label: 'Rekonsiliasi DOKU',
+          hint: 'Order & estimasi fee otomatis; catat payout bank',
           badge: unsettledCount > 0 ? unsettledCount : null,
         },
         { id: 'shipping', label: 'Biteship & API', hint: 'Wallet & log kuota hit' },

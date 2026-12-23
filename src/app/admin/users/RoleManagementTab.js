@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useToast } from '@/context/ToastContext';
 import AdminConfirmModal, { useConfirmModal } from '@/components/admin/AdminConfirmModal';
+import { applyCssVars } from './userUiHelpers';
 import RoleModal from './RoleModal';
 import styles from './roles.module.css';
 
@@ -109,9 +110,9 @@ export default function RoleManagementTab({
       </div>
 
       {loading ? (
-        <p style={{ color: 'var(--text-muted)' }}>Memuat role...</p>
+        <p className={styles.rolesStatusText}>Memuat role...</p>
       ) : roles.length === 0 ? (
-        <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+        <div className={styles.rolesEmptyBox}>
           Belum ada role terdaftar.
         </div>
       ) : (
@@ -124,11 +125,11 @@ export default function RoleManagementTab({
               <div key={role.id} className={styles.roleCard}>
                 <div>
                   <div className={styles.roleCardTop}>
-                    <div>
+                    <div className={styles.roleCardHeadLeft}>
                       <div className={styles.roleCardTitleRow}>
                         <span
                           className={styles.roleColorDot}
-                          style={{ '--role-color': role.color || '#3B82F6' }}
+                          ref={applyCssVars({ '--role-color': role.color || '#3B82F6' })}
                         />
                         <h3 className={styles.roleName}>{role.name}</h3>
                       </div>
@@ -149,12 +150,12 @@ export default function RoleManagementTab({
                         Semua Hak Akses (Wildcard *)
                       </span>
                     ) : perms.length === 0 ? (
-                      <span className={styles.permPill} style={{ color: 'var(--text-muted)' }}>
+                      <span className={`${styles.permPill} ${styles.permPillMuted}`}>
                         Tanpa Akses Modul Admin
                       </span>
                     ) : (
                       <>
-                        <span className={styles.permPill} style={{ fontWeight: 600 }}>
+                        <span className={`${styles.permPill} ${styles.permPillBold}`}>
                           {perms.length} Izin Aktif
                         </span>
                         {perms.slice(0, 3).map((p) => (
@@ -163,7 +164,7 @@ export default function RoleManagementTab({
                           </span>
                         ))}
                         {perms.length > 3 && (
-                          <span className={styles.permPill} style={{ color: 'var(--text-muted)' }}>
+                          <span className={`${styles.permPill} ${styles.permPillMuted}`}>
                             +{perms.length - 3} lainnya
                           </span>
                         )}

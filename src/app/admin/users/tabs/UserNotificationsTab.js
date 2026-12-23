@@ -2,7 +2,15 @@
 
 import { useState } from 'react';
 import { useToast } from '@/context/ToastContext';
+import UsersSelect from '../UsersSelect';
 import styles from '../users.module.css';
+
+const NOTIFICATION_TYPE_OPTIONS = [
+  { value: 'admin.announcement', label: 'Pengumuman & Info Khusus' },
+  { value: 'order.update', label: 'Pembaruan Pesanan' },
+  { value: 'promo.special', label: 'Penawaran Eksklusif' },
+  { value: 'account.security', label: 'Keamanan & Verifikasi' },
+];
 
 export default function UserNotificationsTab({ userId, notifications = [], onNotificationSent }) {
   const { toast } = useToast();
@@ -57,14 +65,14 @@ export default function UserNotificationsTab({ userId, notifications = [], onNot
   return (
     <div>
       {/* Form Kirim Pesan / Notifikasi Baru */}
-      <div className={styles.sectionCard} style={{ marginBottom: '1.5rem' }}>
+      <div className={`${styles.sectionCard} ${styles.sectionCardSpaced}`}>
         <div className={styles.sectionHeader}>
           <h4 className={styles.sectionTitle}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
               <path d="M13.73 21a2 2 0 0 1-3.46 0" />
             </svg>
-            Kirim Pesan & Notifikasi Khusus
+            Kirim Pesan &amp; Notifikasi Khusus
           </h4>
         </div>
 
@@ -84,16 +92,14 @@ export default function UserNotificationsTab({ userId, notifications = [], onNot
 
             <div className={styles.inputGroup}>
               <label className={styles.inputLabel}>Kategori / Tipe Notifikasi</label>
-              <select
-                className={styles.formInput}
+              <UsersSelect
+                variant="field"
                 value={type}
-                onChange={(e) => setType(e.target.value)}
-              >
-                <option value="admin.announcement">Pengumuman & Info Khusus</option>
-                <option value="order.update">Pembaruan Pesanan</option>
-                <option value="promo.special">Penawaran Eksklusif</option>
-                <option value="account.security">Keamanan & Verifikasi</option>
-              </select>
+                onChange={setType}
+                options={NOTIFICATION_TYPE_OPTIONS}
+                ariaLabel="Kategori Notifikasi"
+                searchable={false}
+              />
             </div>
 
             <div className={`${styles.inputGroup} ${styles.formGridFull}`}>
@@ -119,40 +125,40 @@ export default function UserNotificationsTab({ userId, notifications = [], onNot
               />
             </div>
 
-            <div className={styles.inputGroup} style={{ justifyContent: 'center' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', marginTop: '1rem' }}>
+            <div className={`${styles.inputGroup} ${styles.checkboxGroupCentered}`}>
+              <label className={styles.checkboxLabel}>
                 <input
                   type="checkbox"
                   checked={sendEmail}
                   onChange={(e) => setSendEmail(e.target.checked)}
                 />
-                <span style={{ fontSize: '0.8125rem', color: 'var(--text-main)' }}>
+                <span className={styles.checkboxText}>
                   Kirim salinan pesan ini ke email pengguna
                 </span>
               </label>
             </div>
           </div>
 
-          <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+          <div className={styles.formSubmitRow}>
             <button type="submit" className={styles.btnPrimarySolid} disabled={sending}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <line x1="22" y1="2" x2="11" y2="13" />
                 <polygon points="22 2 15 22 11 13 2 9 22 2" />
               </svg>
-              {sending ? 'Mengirim...' : 'Kirim Notifikasi'}
+              <span>{sending ? 'Mengirim...' : 'Kirim Notifikasi'}</span>
             </button>
           </div>
         </form>
       </div>
 
       {/* Riwayat Notifikasi */}
-      <h4 style={{ margin: '0 0 0.875rem', fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-main)' }}>
+      <h4 className={styles.tabSectionHeadingSpaced}>
         Riwayat Notifikasi Terkirim ({notifications.length})
       </h4>
 
       {notifications.length === 0 ? (
         <div className={styles.tabEmptyState}>
-          <svg className={styles.tabEmptyIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <svg className={styles.tabEmptyIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
             <path d="M13.73 21a2 2 0 0 1-3.46 0" />
           </svg>
@@ -164,16 +170,17 @@ export default function UserNotificationsTab({ userId, notifications = [], onNot
           {notifications.map((notif) => (
             <div key={notif.id} className={styles.notifItem}>
               <div className={styles.notifItemHeader}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <div className={styles.notifTitleGroup}>
                   <span className={styles.notifItemTitle}>{notif.title}</span>
                   {notif.readAt ? (
-                    <span style={{ fontSize: '0.6875rem', color: '#10B981', fontWeight: 600 }}>
-                      ✓ Dibaca
+                    <span className={styles.statusTagTinySuccess}>
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      Dibaca
                     </span>
                   ) : (
-                    <span style={{ fontSize: '0.6875rem', color: '#F59E0B', fontWeight: 600 }}>
-                      Belum Dibaca
-                    </span>
+                    <span className={styles.statusTagTinyWarning}>Belum Dibaca</span>
                   )}
                 </div>
                 <span className={styles.notifItemDate}>
@@ -189,14 +196,18 @@ export default function UserNotificationsTab({ userId, notifications = [], onNot
               </div>
               <div className={styles.notifItemBody}>{notif.body}</div>
               {notif.link && (
-                <div style={{ marginTop: '0.35rem', fontSize: '0.725rem' }}>
+                <div className={styles.notifLinkWrap}>
                   <a
                     href={notif.link}
                     target="_blank"
                     rel="noreferrer"
-                    style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 500 }}
+                    className={styles.notifLinkAnchor}
                   >
-                    Tautan: {notif.link} →
+                    <span>Tautan: {notif.link}</span>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                      <polyline points="12 5 19 12 12 19" />
+                    </svg>
                   </a>
                 </div>
               )}

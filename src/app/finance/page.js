@@ -40,7 +40,7 @@ const PRESETS = [
 const TAB_SHORT_LABELS = {
   overview: 'Balancing & Kas',
   transactions: 'Ledger Order',
-  doku: 'Settlement DOKU',
+  doku: 'Rekonsiliasi DOKU',
   shipping: 'Biteship & API',
   expenses: 'Pengeluaran & Kas',
   accounts: 'Rekening & Opname',
@@ -292,8 +292,8 @@ function FinancePageContent() {
       subtitle: 'Rincian subtotal produk, ongkir dasar vs surcharge, potongan DOKU, dan biaya API.',
     },
     doku: {
-      title: 'Settlement & Rekonsiliasi DOKU',
-      subtitle: 'Cairkan dana order lunas dari DOKU ke rekening bank dan lacak selisih potongan admin.',
+      title: 'Rekonsiliasi Transaksi DOKU',
+      subtitle: 'Order lunas dan estimasi fee tercatat otomatis. Catat payout yang benar-benar masuk ke rekening dan koreksi biaya aktual bila diperlukan.',
     },
     shipping: {
       title: 'Wallet Biteship & Log Biaya API',
@@ -520,7 +520,7 @@ function FinancePageContent() {
                       <polyline points="7 10 12 15 17 10" />
                       <line x1="12" y1="15" x2="12" y2="3" />
                     </svg>
-                    <span>{exporting ? 'Mengekspor...' : 'Ekspor Excel'}</span>
+                    <span>{exporting ? 'Mengekspor...' : 'Ekspor Laporan Finance'}</span>
                   </button>
                 )}
               </div>

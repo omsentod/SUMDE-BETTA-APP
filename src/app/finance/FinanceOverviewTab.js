@@ -227,7 +227,7 @@ export default function FinanceOverviewTab({ overview, loading, canReconcile, on
           <div className={styles.calloutBox}>
             <div className={styles.opnameBannerRow}>
               <div>
-                <strong>DOKU Siap Cair: {formatIDR(dokuUnsettled.estimatedNetPayout)}</strong>
+                <strong>Estimasi Dana DOKU: {formatIDR(dokuUnsettled.estimatedNetPayout)}</strong>
                 <span className={styles.subCellText}>
                   {dokuUnsettled.orderCount} order lunas (bruto {formatIDR(dokuUnsettled.grossAmount)}, est. fee {formatIDR(dokuUnsettled.estimatedFee)})
                 </span>
@@ -237,7 +237,7 @@ export default function FinanceOverviewTab({ overview, loading, canReconcile, on
                 className={`${styles.btnPrimary} ${styles.btnSmall}`}
                 onClick={() => onNavigateTab('doku')}
               >
-                Kelola DOKU
+                Catat Payout
               </button>
             </div>
           </div>

@@ -1,17 +1,13 @@
 'use client';
 
+import { formatIDR } from '../userUiHelpers';
 import styles from '../users.module.css';
-
-const formatIDR = (v) =>
-  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(v || 0);
 
 export default function UserActivityTab({ userData }) {
   const { user, orders = [], passwordResets = [] } = userData;
 
-  // Bangun timeline events
   const events = [];
 
-  // 1. Akun Dibuat
   if (user.createdAt) {
     events.push({
       date: new Date(user.createdAt),
@@ -24,7 +20,6 @@ export default function UserActivityTab({ userData }) {
     });
   }
 
-  // 2. Status Verifikasi WhatsApp & Email
   if (user.phoneVerified) {
     events.push({
       date: new Date(user.phoneVerified),
@@ -45,7 +40,6 @@ export default function UserActivityTab({ userData }) {
     });
   }
 
-  // 3. Password Resets
   if (passwordResets && passwordResets.length > 0) {
     passwordResets.forEach((pr) => {
       events.push({
@@ -60,7 +54,6 @@ export default function UserActivityTab({ userData }) {
     });
   }
 
-  // 4. Orders
   if (orders && orders.length > 0) {
     orders.forEach((order) => {
       const isPaid = ['PAID', 'PROCESSING', 'SHIPPED', 'COMPLETED'].includes(order.status);
@@ -74,16 +67,15 @@ export default function UserActivityTab({ userData }) {
     });
   }
 
-  // Urutkan timeline dari yang paling baru
   events.sort((a, b) => b.date - a.date);
 
   return (
     <div>
-      <div style={{ marginBottom: '1.25rem' }}>
-        <h4 style={{ margin: 0, fontSize: '0.9375rem', fontWeight: 600, color: 'var(--text-main)' }}>
-          Jejak Aktivitas & Keamanan Akun
+      <div className={styles.tabBlockIntro}>
+        <h4 className={styles.tabSectionHeading}>
+          Jejak Aktivitas &amp; Keamanan Akun
         </h4>
-        <p style={{ margin: '0.25rem 0 0', fontSize: '0.775rem', color: 'var(--text-muted)' }}>
+        <p className={styles.tabSectionSubheading}>
           Rekap kronologis seluruh aktivitas penting pengguna sejak pendaftaran hingga saat ini.
         </p>
       </div>

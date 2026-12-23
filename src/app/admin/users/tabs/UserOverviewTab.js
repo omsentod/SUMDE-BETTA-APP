@@ -2,10 +2,8 @@
 
 import { useState } from 'react';
 import { useToast } from '@/context/ToastContext';
+import { formatIDR, getWhatsAppUrl } from '../userUiHelpers';
 import styles from '../users.module.css';
-
-const formatIDR = (v) =>
-  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(v || 0);
 
 export default function UserOverviewTab({ userData, onUserUpdated }) {
   const { toast } = useToast();
@@ -354,7 +352,7 @@ export default function UserOverviewTab({ userData, onUserUpdated }) {
             </div>
           </div>
 
-          <div style={{ marginTop: '1.25rem', display: 'flex', justifyContent: 'flex-end' }}>
+          <div className={styles.formSubmitRow}>
             <button type="submit" className={styles.btnPrimarySolid} disabled={savingProfile}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
@@ -385,20 +383,25 @@ export default function UserOverviewTab({ userData, onUserUpdated }) {
             <div className={styles.securityRowTitle}>Verifikasi WhatsApp (WA)</div>
             <div className={styles.securityRowDesc}>
               {user.phoneVerified ? (
-                <span style={{ color: '#10B981', fontWeight: 600 }}>
-                  ✓ Nomor WhatsApp ({user.phone}) terverifikasi & aktif sejak{' '}
-                  {new Date(user.phoneVerified).toLocaleDateString('id-ID', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
+                <span className={styles.statusTextSuccess}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>
+                    Nomor WhatsApp ({user.phone}) terverifikasi &amp; aktif sejak{' '}
+                    {new Date(user.phoneVerified).toLocaleDateString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
                 </span>
               ) : user.phone ? (
-                <span style={{ color: '#F59E0B', fontWeight: 600 }}>
+                <span className={styles.statusTextWarning}>
                   Nomor ({user.phone}) belum diverifikasi
                 </span>
               ) : (
-                <span style={{ color: 'var(--text-muted)' }}>
+                <span className={styles.statusTextMuted}>
                   Pengguna belum memiliki nomor WhatsApp terdaftar
                 </span>
               )}
@@ -417,11 +420,14 @@ export default function UserOverviewTab({ userData, onUserUpdated }) {
             )}
             {user.phone && (
               <a
-                href={`https://wa.me/${user.phone.replace(/[^0-9]/g, '').startsWith('0') ? '62' + user.phone.replace(/[^0-9]/g, '').slice(1) : user.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Halo ' + user.name + ', kami dari tim SUMDE BETTA ingin mengonfirmasi terkait nomor WhatsApp Anda.')}`}
+                href={getWhatsAppUrl(
+                  user.phone,
+                  user.name,
+                  `Halo ${user.name}, kami dari tim SUMDE BETTA ingin mengonfirmasi terkait nomor WhatsApp Anda.`
+                )}
                 target="_blank"
                 rel="noreferrer"
                 className={styles.btnSecondarySmall}
-                style={{ textDecoration: 'none' }}
               >
                 Chat WA
               </a>
@@ -435,7 +441,7 @@ export default function UserOverviewTab({ userData, onUserUpdated }) {
             <div className={styles.securityRowTitle}>Status Verifikasi Email</div>
             <div className={styles.securityRowDesc}>
               {user.emailVerified ? (
-                <span style={{ color: '#10B981', fontWeight: 600 }}>
+                <span className={styles.statusTextSuccess}>
                   Terverifikasi sejak{' '}
                   {new Date(user.emailVerified).toLocaleDateString('id-ID', {
                     day: 'numeric',
@@ -444,8 +450,8 @@ export default function UserOverviewTab({ userData, onUserUpdated }) {
                   })}
                 </span>
               ) : (
-                <span style={{ color: '#F59E0B', fontWeight: 600 }}>
-                  Belum diverifikasi (User tidak dapat login sebelum verifikasi OTP)
+                <span className={styles.statusTextWarning}>
+                  Belum diverifikasi
                 </span>
               )}
             </div>
@@ -494,20 +500,19 @@ export default function UserOverviewTab({ userData, onUserUpdated }) {
 
         {/* 3. Ganti Password Langsung oleh Admin */}
         <div className={styles.securityRow}>
-          <div className={styles.securityRowLeft} style={{ flex: 1 }}>
+          <div className={styles.securityRowLeft}>
             <div className={styles.securityRowTitle}>Atur Password Baru Langsung</div>
             <div className={styles.securityRowDesc}>
               Tetapkan password baru langsung untuk akun ini (berguna jika customer lupa dan butuh bantuan CS).
             </div>
             <form
               onSubmit={handleDirectPasswordChange}
-              style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', maxWidth: '340px' }}
+              className={styles.inlinePasswordForm}
             >
               <input
                 type="password"
                 placeholder="Minimal 6 karakter..."
-                className={styles.formInput}
-                style={{ height: '32px', fontSize: '0.75rem', flex: 1 }}
+                className={`${styles.formInput} ${styles.inlinePasswordInput}`}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
               />

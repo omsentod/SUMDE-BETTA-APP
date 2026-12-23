@@ -1,13 +1,28 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useToast } from '@/context/ToastContext';
+import { applyCssVars } from './userUiHelpers';
 import styles from './roles.module.css';
 
 export default function UserRoleModal({ isOpen, onClose, user, roles, onSaved, currentUserId }) {
   const { toast } = useToast();
   const [selectedRole, setSelectedRole] = useState(user?.role || 'customer');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen || !user) return null;
 
@@ -64,7 +79,7 @@ export default function UserRoleModal({ isOpen, onClose, user, roles, onSaved, c
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className={styles.modalForm}>
           <div className={styles.modalBody}>
             <div className={styles.userTargetHeader}>
               <div className={styles.userTargetName}>{user.name}</div>
@@ -87,7 +102,7 @@ export default function UserRoleModal({ isOpen, onClose, user, roles, onSaved, c
                         <div className={styles.roleOptionName}>
                           <span
                             className={styles.roleColorDotSmall}
-                            style={{ '--role-color': r.color || '#3B82F6' }}
+                            ref={applyCssVars({ '--role-color': r.color || '#3B82F6' })}
                           />
                           <span>{r.name}</span>
                           {r.isSystem ? (

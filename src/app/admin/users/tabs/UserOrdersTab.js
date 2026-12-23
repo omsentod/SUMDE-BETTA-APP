@@ -1,10 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { formatIDR } from '../userUiHelpers';
 import styles from '../users.module.css';
-
-const formatIDR = (v) =>
-  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(v || 0);
 
 const STATUS_LABELS = {
   PENDING: 'Belum Bayar',
@@ -16,21 +14,21 @@ const STATUS_LABELS = {
   RETURNED: 'Retur',
 };
 
-const STATUS_COLORS = {
-  PENDING: '#F59E0B',
-  PAID: '#10B981',
-  PROCESSING: '#3B82F6',
-  SHIPPED: '#8B5CF6',
-  COMPLETED: '#059669',
-  CANCELLED: '#EF4444',
-  RETURNED: '#EC4899',
+const STATUS_BADGE_CLASSES = {
+  PENDING: styles.orderStatusPending,
+  PAID: styles.orderStatusPaid,
+  PROCESSING: styles.orderStatusProcessing,
+  SHIPPED: styles.orderStatusShipped,
+  COMPLETED: styles.orderStatusCompleted,
+  CANCELLED: styles.orderStatusCancelled,
+  RETURNED: styles.orderStatusReturned,
 };
 
 export default function UserOrdersTab({ orders = [] }) {
   if (!orders || orders.length === 0) {
     return (
       <div className={styles.tabEmptyState}>
-        <svg className={styles.tabEmptyIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <svg className={styles.tabEmptyIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
           <line x1="3" y1="6" x2="21" y2="6" />
           <path d="M16 10a4 4 0 0 1-8 0" />
@@ -46,7 +44,7 @@ export default function UserOrdersTab({ orders = [] }) {
   return (
     <div className={styles.orderCardList}>
       {orders.map((order) => {
-        const statusColor = STATUS_COLORS[order.status] || '#8E8E93';
+        const statusClass = STATUS_BADGE_CLASSES[order.status] || '';
         const statusText = STATUS_LABELS[order.status] || order.status;
 
         return (
@@ -65,33 +63,12 @@ export default function UserOrdersTab({ orders = [] }) {
                   WIB
                 </span>
                 {order.orderSource && order.orderSource !== 'WEB' && (
-                  <span
-                    style={{
-                      fontSize: '0.6875rem',
-                      fontWeight: 600,
-                      padding: '0.1rem 0.4rem',
-                      borderRadius: '4px',
-                      background: 'rgba(255, 107, 53, 0.1)',
-                      color: 'var(--primary)',
-                    }}
-                  >
-                    {order.orderSource}
-                  </span>
+                  <span className={styles.orderSourceChip}>{order.orderSource}</span>
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span
-                  style={{
-                    fontSize: '0.725rem',
-                    fontWeight: 700,
-                    padding: '0.2rem 0.55rem',
-                    borderRadius: '999px',
-                    background: `${statusColor}18`,
-                    color: statusColor,
-                    border: `1px solid ${statusColor}33`,
-                  }}
-                >
+              <div className={styles.orderHeaderRight}>
+                <span className={`${styles.orderStatusBadge} ${statusClass}`}>
                   {statusText}
                 </span>
 
@@ -99,7 +76,6 @@ export default function UserOrdersTab({ orders = [] }) {
                   href={`/admin/orders?highlightOrder=${encodeURIComponent(order.id)}`}
                   target="_blank"
                   className={styles.btnSecondarySmall}
-                  style={{ textDecoration: 'none' }}
                 >
                   Lihat Order
                 </Link>
@@ -130,7 +106,7 @@ export default function UserOrdersTab({ orders = [] }) {
                         </div>
                       </div>
                     </div>
-                    <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                    <span className={styles.orderItemPrice}>
                       {formatIDR(it.price * it.quantity)}
                     </span>
                   </div>
@@ -138,16 +114,20 @@ export default function UserOrdersTab({ orders = [] }) {
             </div>
 
             <div className={styles.orderCardFooter}>
-              <div style={{ color: 'var(--text-muted)' }}>
-                {order.shippingCourier ? `${order.shippingCourier.toUpperCase()} (${order.shippingService || 'Reguler'})` : 'Ekspedisi'}
+              <div className={styles.orderShippingMeta}>
+                <span>
+                  {order.shippingCourier
+                    ? `${order.shippingCourier.toUpperCase()} (${order.shippingService || 'Reguler'})`
+                    : 'Ekspedisi'}
+                </span>
                 {order.trackingNumber && (
-                  <span style={{ marginLeft: '0.5rem', fontFamily: 'monospace', color: 'var(--text-main)' }}>
+                  <span className={styles.orderResiText}>
                     • No. Resi: {order.trackingNumber}
                   </span>
                 )}
               </div>
               <div>
-                <span style={{ color: 'var(--text-muted)', marginRight: '0.4rem' }}>Total:</span>
+                <span className={styles.orderTotalLabel}>Total:</span>
                 <span className={styles.orderTotalVal}>{formatIDR(order.total)}</span>
               </div>
             </div>
